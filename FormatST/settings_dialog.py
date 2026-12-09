@@ -422,6 +422,39 @@ def format_sample(text, settings, fix_encoding=True):
 
 # --- ДИАЛОГ ---------------------------------------------------------------------
 
+# --- скриншот окна (для README) ------------------------------------------------
+
+def save_window_screenshot(form, path, title=None):
+    """Рендерит окно в PNG (скриншоты для README).
+
+    Окно ненадолго показывается ЗА ЭКРАНом (Left/Top = -20000), чтобы
+    все контролы отрисовались по-настоящему, затем DrawToBitmap снимает
+    всё окно вместе с рамкой и окно закрывается. title=None — form.Text
+    без хвоста «   [движок: ...]» (там локальный путь к движку — в
+    публичный скриншот не должен попасть).
+    """
+    from System.Drawing import Bitmap, Rectangle
+    from System.Drawing.Imaging import ImageFormat
+    from System.Windows.Forms import FormStartPosition
+    if title is None:
+        title = form.Text.split(u"   [")[0]
+    orig = form.Text
+    form.Text = title          # чистый заголовок в скриншоте
+    form.TopMost = False       # не дёргать z-order за экраном
+    form.StartPosition = FormStartPosition.Manual
+    form.Left = -20000
+    form.Top = -20000
+    form.Show()                # немодально: не блокирует поток
+    form.Activate()
+    form.Refresh()             # дождаться полной перерисовки
+    bmp = Bitmap(form.Width, form.Height)
+    form.DrawToBitmap(bmp, Rectangle(0, 0, form.Width, form.Height))
+    form.Close()
+    form.Text = orig
+    bmp.Save(path, ImageFormat.Png)
+    bmp.Dispose()
+
+
 def run_dialog(owner=None):
     """Показывает окно настроек. Возвращает (settings|None, saved_path|None):
     settings=None — отмена; saved_path не None — настройки записаны в cfg."""
@@ -487,6 +520,8 @@ def run_dialog(owner=None):
 
         def build():
             s = settings_from_cfg()
+            if u"--defaults" in sys.argv:
+                s = stfmt.STSettings()   # заводские дефолты, без cfg
             controls = {}   # field -> (kind, control)
 
             form = Form()
@@ -1064,7 +1099,11 @@ def run_dialog(owner=None):
         def run():
             try:
                 form = build()
-                if u"--no-show" not in sys.argv:
+                if u"--screenshot" in sys.argv:
+                    # скриншот для README: отрисовать в PNG и выйти
+                    _i = sys.argv.index(u"--screenshot")
+                    save_window_screenshot(form, sys.argv[_i + 1])
+                elif u"--no-show" not in sys.argv:
                     form.ShowDialog()
             except Exception as e:
                 err.append(u"%s: %s" % (type(e).__name__, e))

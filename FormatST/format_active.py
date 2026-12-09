@@ -124,6 +124,11 @@ import traceback
 # Версия скрипта (показывается в заголовке окна); ведётся в История_версий.md
 VERSION = u"1.11.0"
 
+# Скриншот главного окна для README: если перед вызовом ask_pou_name
+# сюда установлен путь к PNG (внешним скриптом), окно рендерится в файл
+# без показа, и сессия сразу закрывается. Пустая строка — обычный режим.
+SCREENSHOT_PATH = u""
+
 # Сохранять исходный текст каждой изменённой секции в резервный файл
 # в каталоге настроек (там же, где format_st.cfg и лог; см. ниже).
 # Ctrl+Z изменения скрипта не откатывает,
@@ -980,6 +985,17 @@ def ask_pou_name(project, entries):
                 cat.SelectedIndexChanged += on_filter_changed
                 search.TextChanged += on_filter_changed
                 chk_case.CheckedChanged += on_filter_changed
+
+                if SCREENSHOT_PATH:
+                    # Скриншот окна (README): отрисовать в PNG без показа,
+                    # закрыть сессию, показать окно не нужно.
+                    _sd.save_window_screenshot(form, SCREENSHOT_PATH)
+                    thr.Monitor.Enter(lock_token)
+                    try:
+                        session[u"closed"] = True
+                    finally:
+                        thr.Monitor.Exit(lock_token)
+                    return
 
                 _timer.Start()
                 form.Activate()

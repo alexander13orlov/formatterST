@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="1150" viewBox="0 0 1300 1150" font-family="Arial, sans-serif">
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#555"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1300" height="1150" fill="#ffffff"/>
+
+  <text x="650" y="34" font-size="22" font-weight="bold" text-anchor="middle" fill="#222">FormatST — архитектура: что за чем, что наше, что взято как есть</text>
+  <text x="650" y="56" font-size="13" text-anchor="middle" fill="#666">Форматтер ST (IEC 61131-3, диалект CODESYS) для IDE CODESYS · v1.9.0 · 08.12.2026</text>
+
+  <!-- ============ 1. CODESYS ============ -->
+  <rect x="60" y="76" width="880" height="86" rx="8" fill="#f5f5f5" stroke="#757575" stroke-width="1.5"/>
+  <text x="80" y="100" font-size="14" font-weight="bold" fill="#444">CODESYS 3.5 (IDE) — «как есть», внешний</text>
+  <text x="80" y="122" font-size="12.5" fill="#444">Кнопка «FormatST» в GUI · проект с POU (PROGRAM / FUNCTION / FUNCTION_BLOCK) · тексты POU берутся через API CODESYS</text>
+  <text x="80" y="142" font-size="12.5" fill="#444">IronPython 2.7 (net45) выполняет скрипты внутри процесса CODESYS — это наш единственный «хост»</text>
+
+  <line x1="500" y1="162" x2="500" y2="196" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="512" y="184" font-size="12" fill="#555">клик по кнопке → запускается скрипт (IronPython)</text>
+
+  <!-- ============ 2. format_active.py ============ -->
+  <rect x="60" y="200" width="880" height="152" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="80" y="224" font-size="14" font-weight="bold" fill="#1b5e20">format_active.py — наша обёртка (UI, работает в процессе CODESYS)</text>
+  <text x="80" y="248" font-size="12.5" fill="#1b5e20">• Перечисляет текстовые объекты проекта (iter_textual_objects), окно выбора объектов</text>
+  <text x="80" y="268" font-size="12.5" fill="#1b5e20">• WinForms-диалог: список объектов, кнопка «Форматировать», журнал, меню «Настройка…»</text>
+  <text x="80" y="288" font-size="12.5" fill="#1b5e20">• settings_dialog.py — окно настроек: пресеты, предпросмотр, «Места, которые парсер не смог разобрать:»</text>
+  <text x="80" y="308" font-size="12.5" fill="#1b5e20">• format_st.cfg (INI): настройки движка + директории сохранений/скрипта · бэкап старого текста и diff (trace) до формата</text>
+  <text x="80" y="328" font-size="12.5" fill="#1b5e20">• Результат пишется обратно в объект CODESYS; при ошибках разбора текст не трогается (в Messages — причина)</text>
+
+  <line x1="500" y1="352" x2="500" y2="386" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="512" y="374" font-size="12" fill="#555">для каждого объекта: stfmt.format_text(text) + parse_errors(text)</text>
+
+  <!-- ============ 3. stfmt.py (движок) ============ -->
+  <rect x="60" y="390" width="880" height="252" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="80" y="414" font-size="14" font-weight="bold" fill="#1b5e20">stfmt.py — движок форматирования (наш, ~2000 строк, токено-ориентированный)</text>
+  <text x="80" y="442" font-size="12.5" fill="#1b5e20">1 · Предобработка: починка кракозябр в комментариях (fix_mojibake_comments), сплющивание вложенных (* (* *) ),</text>
+  <text x="100" y="460" font-size="12.5" fill="#1b5e20">добавление недостающего END_* (выгрузки CODESYS)</text>
+  <text x="80" y="484" font-size="12.5" fill="#1b5e20">2 · ЛЕКСЕР: текст → поток токенов (все, включая «скрытые»: комментарии, пробелы) — _tokens_with_hidden</text>
+  <text x="80" y="508" font-size="12.5" fill="#1b5e20">3 · ПАРСЕР: проверка parse_errors() — сначала SLL (быстро), при ошибках повтор полный LL.</text>
+  <text x="100" y="526" font-size="12.5" fill="#1b5e20">Есть ошибки → отказ: вернуть исходный текст без изменений (форматтер не чинит код, только выравнивает)</text>
+  <text x="80" y="550" font-size="12.5" fill="#1b5e20">4 · ФОРМАТТЕР (класс Formatter): перестройка ПО ТОКЕНАМ — отступы, пробелы вокруг операторов/точек/комментариев,</text>
+  <text x="100" y="568" font-size="12.5" fill="#1b5e20">регистр ключевых слов, пустые строки, перенос длинных строк, прагмы {FMT.Disable / FMT.Enable}</text>
+  <text x="80" y="592" font-size="12.5" fill="#1b5e20">5 · Round-trip: отформатированный текст должен снова парситься чисто — иначе отказ</text>
+  <text x="80" y="622" font-size="12" font-style="italic" fill="#4e7a51">Парсер используется ТОЛЬКО для сбора ошибок; само форматирование не читает дерево разбора —</text>
+  <text x="80" y="638" font-size="12" font-style="italic" fill="#4e7a51">поэтому допуск в грамматике новых вариантов ничего не меняет в выводе для валидного кода.</text>
+
+  <!-- arrows to two runtimes -->
+  <line x1="270" y1="642" x2="270" y2="686" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="730" y1="642" x2="730" y2="686" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="282" y="670" font-size="12" fill="#555">в тестах / разработке</text>
+  <text x="742" y="670" font-size="12" fill="#555">в работе (в CODESYS)</text>
+
+  <!-- ============ 4a. CPython path ============ -->
+  <rect x="60" y="690" width="425" height="132" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="80" y="714" font-size="14" font-weight="bold" fill="#0d47a1">CPython-путь (тесты, разработка)</text>
+  <text x="80" y="738" font-size="12.5" fill="#0d47a1">gen_py/ — код, сгенерированный ANTLR (Python-таргет), 8 файлов</text>
+  <text x="80" y="758" font-size="12.5" fill="#0d47a1">antlr4 python runtime — «как есть» (pip-пакет)</text>
+  <text x="80" y="782" font-size="12" font-style="italic" fill="#456">Запуск: python test_*.py (Python 3.13)</text>
+
+  <!-- ============ 4b. IronPython path ============ -->
+  <rect x="500" y="690" width="440" height="132" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="520" y="714" font-size="14" font-weight="bold" fill="#0d47a1">IronPython-путь (работа в CODESYS)</text>
+  <text x="520" y="738" font-size="12.5" fill="#0d47a1">STParserNet.dll — из той же грамматики: gen_cs/ → оборачиваем в</text>
+  <text x="536" y="756" font-size="12.5" fill="#0d47a1">namespace STParserNet → компиляция build_parser_dll.py (Roslyn csc, /nostdlib,</text>
+  <text x="536" y="774" font-size="12.5" fill="#0d47a1">mscorlib v4.0.30319)</text>
+  <text x="520" y="798" font-size="12.5" fill="#0d47a1">Antlr4.Runtime.Standard.dll — «как есть»</text>
+
+  <!-- ============ 5. grammar ============ -->
+  <line x1="270" y1="822" x2="400" y2="866" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="730" y1="822" x2="600" y2="866" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="420" y="850" font-size="12" fill="#555">сгенерированы из (ANTLR 4.13.2, -visitor)</text>
+
+  <rect x="60" y="870" width="880" height="196" rx="8" fill="#fff8e1" stroke="#f9a825" stroke-width="1.5"/>
+  <text x="80" y="894" font-size="14" font-weight="bold" fill="#7a5b00">IEC61131Lexer.g4 + IEC61131Parser.g4 — грамматика IEC 61131-3 (диалект CODESYS)</text>
+  <text x="80" y="918" font-size="12.5" fill="#7a5b00">База: IEC611313ANTLRParser — сторонний проект, «как есть» (git, commit 1b0ac6a) + НАШИ ПРАВКИ:</text>
+  <text x="80" y="940" font-size="12.5" fill="#7a5b00">• Лексер: токен REFERENCE (REFERENCE TO); кириллица (U+0400–04FF) и латиница с диакритикой в идентификаторах</text>
+  <text x="80" y="960" font-size="12.5" fill="#7a5b00">• Парсер: тип-имена с точками A.B.C; константные выражения в инициализаторах (SIZEOF(…), 1024*1024);</text>
+  <text x="96" y="978" font-size="12.5" fill="#7a5b00">диапазоны строк STRING(0..255); POINTER TO / POINTER REFERENCE TO; битовый доступ var.0, Temp.6</text>
+  <text x="80" y="1000" font-size="12.5" fill="#7a5b00">• 1.9.0: приписывание в условиях (WHILE (p := f()) …; IF a := b); пустой вход fb(in := , …); хвостовая запятая в вызовах</text>
+  <text x="80" y="1022" font-size="12.5" fill="#7a5b00">• Не исправлено намеренно: TASK как имя переменной (класс B) — ключевое слово в лексере, плохой стиль</text>
+  <text x="80" y="1046" font-size="12" font-style="italic" fill="#8a6d1a">Правки помечены в .g4 комментариями «Наша правка». Лексер тронут только в двух местах (REFERENCE, кириллица).</text>
+
+  <!-- ============ 6. tooling ============ -->
+  <line x1="500" y1="1066" x2="500" y2="1090" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="512" y="1084" font-size="12" fill="#555">генерирует код / компилирует DLL</text>
+  <rect x="60" y="1094" width="880" height="44" rx="8" fill="#f5f5f5" stroke="#757575" stroke-width="1.5"/>
+  <text x="80" y="1121" font-size="13" fill="#444">Инструменты — «как есть»: ANTLR 4.13.2 (jar, генерация gen_py/gen_cs) · Roslyn csc из dotnet SDK (сборка STParserNet.dll)</text>
+
+  <!-- ============ right column ============ -->
+  <!-- tests -->
+  <rect x="970" y="200" width="290" height="212" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="990" y="224" font-size="14" font-weight="bold" fill="#1b5e20">Тесты (наши, CPython)</text>
+  <text x="990" y="248" font-size="12.5" fill="#1b5e20">test_stfmt.py — 45 проверок движка</text>
+  <text x="990" y="268" font-size="12.5" fill="#1b5e20">test_ironpython_fmt.py — 14 (движок</text>
+  <text x="1006" y="286" font-size="12.5" fill="#1b5e20">под IronPython + новой DLL)</text>
+  <text x="990" y="310" font-size="12.5" fill="#1b5e20">test_corpus_fmt.py — корпус 1019 POU:</text>
+  <text x="1006" y="328" font-size="12.5" fill="#1b5e20">1015 форматируется чисто, 4 — TASK</text>
+  <text x="1006" y="346" font-size="12.5" fill="#1b5e20">как имя (класс B), дамп — failed_pous.txt</text>
+  <text x="990" y="370" font-size="12" font-style="italic" fill="#4e7a51">repair_bare_comments — «ремонт» выгрузок</text>
+  <text x="1006" y="388" font-size="12" font-style="italic" fill="#4e7a51">QC (класс A, исправлен в 1.9.0)</text>
+  <line x1="970" y1="300" x2="944" y2="480" stroke="#2e7d32" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arr)"/>
+  <text x="948" y="392" font-size="11.5" fill="#2e7d32">проверяют</text>
+
+  <!-- stweep -->
+  <rect x="970" y="452" width="290" height="118" rx="8" fill="#f5f5f5" stroke="#757575" stroke-width="1.5"/>
+  <text x="990" y="476" font-size="14" font-weight="bold" fill="#444">STweep 4.3.1 — эталон, НЕ в пайплайне</text>
+  <text x="990" y="500" font-size="12.5" fill="#444">Чужой ST-форматтер. Его настройки</text>
+  <text x="990" y="518" font-size="12.5" fill="#444">разобраны (STweep_features_analysis.md)</text>
+  <text x="990" y="536" font-size="12.5" fill="#444">как референс для собственных</text>
+  <text x="990" y="554" font-size="12.5" fill="#444">настроек FormatST. В работу не входит.</text>
+
+  <!-- legend -->
+  <rect x="970" y="600" width="290" height="220" rx="8" fill="#ffffff" stroke="#999" stroke-width="1"/>
+  <text x="990" y="624" font-size="14" font-weight="bold" fill="#333">Легенда</text>
+  <rect x="990" y="640" width="26" height="18" rx="4" fill="#e8f5e9" stroke="#2e7d32"/>
+  <text x="1028" y="654" font-size="12.5" fill="#333">наш код (написан с нуля)</text>
+  <rect x="990" y="672" width="26" height="18" rx="4" fill="#fff8e1" stroke="#f9a825"/>
+  <text x="1028" y="686" font-size="12.5" fill="#333">сторонняя база, изменена нами</text>
+  <rect x="990" y="704" width="26" height="18" rx="4" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="1028" y="718" font-size="12.5" fill="#333">сгенерировано (ANTLR / наш скрипт)</text>
+  <rect x="990" y="736" width="26" height="18" rx="4" fill="#f5f5f5" stroke="#757575"/>
+  <text x="1028" y="750" font-size="12.5" fill="#333">«как есть», изменений не было</text>
+  <text x="990" y="782" font-size="12" fill="#555">Порядок работы: 1 → 5 в блоке движка;</text>
+  <text x="990" y="800" font-size="12" fill="#555">верхние блоки — кто запускает кого.</text>
+</svg>

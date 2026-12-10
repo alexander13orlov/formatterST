@@ -1114,8 +1114,16 @@ class Formatter(object):
 
             # --- перенос строки перед токеном (keep_breaks: до pop_for,
             # иначе закрывающий токен снимет блок до печати тела) ---
-            if s.keep_breaks and cur and prev_line_end is not None \
-                    and tline > prev_line_end and name != 'SEMICOLON':
+            # «Каждый оператор на своей строке» выключен: авторский перенос
+            # ПОСЛЕ ';' сохраняется — новая строка там, где автор начал
+            # нового оператора (операторы, записанные автором в одну строку,
+            # остаются в одной).
+            prev_semi = (idx > 0
+                         and _NAME_TO_TYPE.get(real[idx - 1][0]) == 'SEMICOLON')
+            if cur and prev_line_end is not None and tline > prev_line_end \
+                    and ((s.keep_breaks and name != 'SEMICOLON')
+                         or (not s.keep_breaks and not s.stmts_one_per_line
+                             and prev_semi)):
                 # авторский перенос длинной строки оформляем как наш перенос:
                 # иначе второй проход напечатает продолжение без доп. отступа
                 # (неидемпотентность)
@@ -1123,7 +1131,8 @@ class Formatter(object):
                     # одиночный оператор ветви CASE приклеиваем к метке:
                     # перенос после метки не сохраняем
                     pass
-                elif limit and line_len() + 1 + len(ttext) > limit:
+                elif (s.keep_breaks
+                      and limit and line_len() + 1 + len(ttext) > limit):
                     flush(reset_wrap=False)
                     wrap_depth[0] += 1
                 else:

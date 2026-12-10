@@ -1298,6 +1298,37 @@ check('27.41 blank after ELSE body (before END_CASE)',
       lae[iae - 1] == u'' and lae[iae - 2].strip() == u'y := 2;',
       repr(o_ae))
 
+# 27.42 stmts_one_per_line=OFF: авторские переносы ПОСЛЕ ';' сохраняются —
+# операторы, которые автор развёл по строкам, не склеиваются в одну
+# (склейка была ошибкой v1.16.0: при сброшенном чекбоксе все операторы
+# укладывались в одну строку до max_line_length)
+SOP_OFF_SRC = (u"IF b THEN\n"
+               u"    a := 0;  t := 1;\n"
+               u"    s := -1;\n"
+               u"    e := concat('Код ошибки:', x);\n"
+               u"    y := 2;\n"
+               u"ELSE\n"
+               u"    p := 1; \n"
+               u"END_IF")
+s42 = stfmt.STSettings()
+s42.keep_breaks = False
+s42.stmts_one_per_line = False
+out42, e42 = stfmt.format_text(SOP_OFF_SRC, settings=s42)
+l42 = out42.split('\n')
+_exp42 = [u'IF b THEN',
+          u'    a := 0; t := 1;',
+          u'    s := -1;',
+          u"    e := concat('Код ошибки:', x);",
+          u'    y := 2;',
+          u'ELSE',
+          u'    p := 1;',
+          u'END_IF']
+check('27.42 off: author breaks after ; are kept',
+      e42 == [] and l42 == _exp42,
+      repr(out42))
+out42b, _ = stfmt.format_text(out42, settings=s42)
+check('27.42 idempotent', out42b == out42, repr(out42b))
+
 print()
 if failures:
     print('FAILED: %d -> %s' % (len(failures), failures))

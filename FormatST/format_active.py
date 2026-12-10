@@ -9,7 +9,7 @@
 #     (окно НЕ закрывается — можно форматировать несколько объектов за
 #     один запуск; отчёт — в поле «Журнал» окна и в Сообщениях);
 #   - пункт «<весь проект>» -> рекурсивно форматируются ВСЕ текстовые объекты;
-#   - «Отмена» / Esc / закрытие окна — выход.
+#   - «Закрыть» / Esc / закрытие окна — выход.
 #   - окно можно растянуть за угол (Sizable); «Настройки…» — в верхнем
 #     меню; внизу — «Директория сохранений» и «Директория скрипта».
 #
@@ -122,7 +122,7 @@ import traceback
 # --- НАСТРОЙКИ --------------------------------------------------------------
 
 # Версия скрипта (показывается в заголовке окна); ведётся в История_версий.md
-VERSION = u"1.11.0"
+VERSION = u"1.12.0"
 
 # Скриншот главного окна для README: если перед вызовом ask_pou_name
 # сюда установлен путь к PNG (внешним скриптом), окно рендерится в файл
@@ -509,7 +509,7 @@ def ask_pou_name(project, entries):
       - кнопка «Форматировать» (Enter) НЕ закрывает окно: можно
         форматировать несколько объектов (или «<весь проект>») за
         одну сессию;
-      - «Отмена»/Esc/X — выход из сессии (окно закрывается).
+      - «Закрыть»/Esc/X — выход из сессии (окно закрывается).
 
     Механика: окно живёт в ОТДЕЛЬНОМ STA-потоке (WinForms ShowDialog из
     MTA не работает). Форматирование делает ОСНОВНОЙ поток
@@ -764,11 +764,11 @@ def ask_pou_name(project, entries):
                 # Нижняя панель (Anchor Bottom — прижата к нижней границе
                 # окна и двигается вместе с ней):
                 # [Дир. сохранений][Дир. скрипта][Восстановить…]
-                #                              [Форматировать][Отмена]
+                #                              [Форматировать][Закрыть]
                 btn_format = Button(Text=u"Форматировать")
                 btn_format.SetBounds(_cl_w - 206, _bot_y, 100, 28)
                 btn_format.Anchor = AnchorStyles.Bottom | AnchorStyles.Right
-                cancel = Button(Text=u"Отмена", DialogResult=DialogResult.Cancel)
+                cancel = Button(Text=u"Закрыть", DialogResult=DialogResult.Cancel)
                 cancel.SetBounds(_cl_w - 98, _bot_y, 90, 28)
                 cancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Right
 
@@ -857,9 +857,9 @@ def ask_pou_name(project, entries):
 
                 item_settings.Click += _on_settings
 
-                # «Форматировать» НЕ закрывает окно: ставит запрос в сессию,
-                # прогон выполняет основной поток (_pump_session), отчёт —
-                # в «Журнале». Предупреждение об изменении исходного
+                # «Форматировать» НЕ закрывает окно: прогон делает отдельный
+                # рабочий поток — сразу по нажатию (см. _start_format_worker),
+                # отчёт — в «Журнале». Предупреждение об изменении исходного
                 # форматирования — один раз за сессию (резервная копия
                 # _preformat_*.st пишется автоматически до каждой замены).
                 def _on_format(sender, e):
@@ -892,16 +892,16 @@ def ask_pou_name(project, entries):
                             session[u"confirm_first"] = False
                         thr.Monitor.Enter(lock_token)
                         try:
-                            session[u"request"] = (
-                                u"" if item == ALL_ITEM
-                                else name_from_item(item))
                             session[u"state"] = u"formatting"
                             session[u"done"] = False
                         finally:
                             thr.Monitor.Exit(lock_token)
                         btn_format.Enabled = False
                         btn_format.Text = u"Форматирование…"
-                        req_evt.Set()
+                        _start_format_worker(project, entries,
+                                              u"" if item == ALL_ITEM
+                                              else name_from_item(item),
+                                              session, lock_token, req_evt)
                     except Exception:
                         traceback.print_exc()
                 btn_format.Click += _on_format
@@ -953,7 +953,7 @@ def ask_pou_name(project, entries):
                 form.Controls.Add(menu)
                 form.MainMenuStrip = menu
                 form.AcceptButton = btn_format   # Enter = Форматировать
-                form.CancelButton = cancel       # Esc = Отмена
+                form.CancelButton = cancel       # Esc = Закрыть
 
                 refresh(display, CAT_ALL, u"", chk_case.Checked)
                 # по умолчанию подсвечен «<весь проект>»
@@ -1075,12 +1075,13 @@ def ask_pou_name(project, entries):
 
 
 def _pump_session(project, entries, session, req_evt):
-    """Основной поток: цикл сессии «Форматировать» (окно открыто).
+    """Основной поток: цикл сессии, пока окно открыто.
 
-    Ждёт запросов из окна (req_evt; тайм-аут 200 мс — чтобы успеть увидеть
-    закрытие окна) и выполняет прогон здесь: API проекта доступен только
-    в основном потоке. Завершается, когда окно закрыто; если прогон идёт
-    в момент закрытия — он и так уже выполняется, выход после него.
+    Прогины «Форматировать» делает рабочий поток (_start_format_worker);
+    этот поток — запасной путь: если API из рабочего потока недоступен,
+    рабочий поток кладёт запрос в session["request"], и прогон выполняется
+    здесь. Ждёт по событию req_evt (тайм-аут 200 мс — чтобы успеть увидеть
+    закрытие окна). Завершается, когда окно закрыто.
     """
     monitor = session[u"monitor"]
     while True:
@@ -1107,10 +1108,12 @@ def _pump_session(project, entries, session, req_evt):
 
 
 def _do_format_request(project, entries, name):
-    """Один прогон форматирования по запросу из окна (основной поток).
+    """Один прогон форматирования по запросу из окна.
 
     name == u"" — «<весь проект>». Все строки идут через _echo — они
     попадают и в Messages/лог-файл, и в поле «Журнал» окна.
+    Запускается из рабочего потока (_start_format_worker); при сбое
+    рабочего потока дублируется основным (_pump_session).
     """
     _echo(u"Исправление ошибок кодировки: %s" %
           (u"включено" if SETTINGS.fix_encoding else u"выключено"))
@@ -1132,6 +1135,42 @@ def _do_format_request(project, entries, name):
                 break
         format_one(project, name)
         _echo(u"--- Готово ---")
+
+
+def _start_format_worker(project, entries, name, session, lock_token, req_evt):
+    """Запускает прогон отдельным рабочим потоком — сразу по нажатию
+    кнопки «Форматировать», окно остаётся открытым и отзывчивым.
+
+    Почему не основной поток: пока диалог открыт, API-вызовы CODESYS из
+    основного потока (он ждёт в WaitOne без цикла сообщений) выполняются
+    только после закрытия окна — прогон «начинался» после выхода. Рабочий
+    поток блокирует ни окно, ни основной поток. Если API из рабочего
+    потока недоступен (исключение) — запрос уходит основному потоку
+    (запасной путь _pump_session): прогон выполнится после закрытия окна.
+    """
+    import System.Threading as _thr
+
+    def _work():
+        try:
+            _do_format_request(project, entries, name)
+        except Exception as ex:
+            _echo(u"Ошибка в рабочем потоке: %s: %s"
+                  % (type(ex).__name__, ex))
+            # запасной путь: основной поток догонит прогон после закрытия
+            _thr.Monitor.Enter(lock_token)
+            try:
+                session[u"request"] = name
+            finally:
+                _thr.Monitor.Exit(lock_token)
+            req_evt.Set()
+        finally:
+            _thr.Monitor.Enter(lock_token)
+            try:
+                session[u"done"] = True
+            finally:
+                _thr.Monitor.Exit(lock_token)
+    w = _thr.Thread(_thr.ThreadStart(_work))
+    w.Start()
 
 
 # --- ФОРМАТИРОВАНИЕ И ТРАССИРОВКА ------------------------------------------

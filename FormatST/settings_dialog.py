@@ -1,14 +1,15 @@
 ﻿# -*- coding: utf-8 -*-
 # =============================================================================
-# settings_dialog.py — окно настроек форматтера FormatST v1.6 (CODESYS).
+# settings_dialog.py — окно настроек форматтера FormatST v1.12 (CODESYS).
 #
 # ЧТО ДЕЛАЕТ
 #   Диалог по образцу окна опций STweep: настройки сгруппированы, справа —
 #   живой предпросмотр (исходный ST-код и результат форматирования).
 #   Любое изменение контрола сразу переформатирует образец.
 #
-#   Пресеты:
-#     «Дефолт» — заводские настройки движка;
+#   Пресеты (группа «Преднастройки»):
+#     «По умолчанию» — настройки, с которыми открыто окно (из
+#       format_st.cfg; при --defaults — заводские);
 #     пользовательские — хранятся в format_st.cfg секциями [preset:Имя],
 #     создаются («Сохранить пресет»), применяются, перезаписываются и
 #     удаляются в окне.
@@ -38,14 +39,8 @@ try:
 except NameError:
     unicode = str  # CPython 3 (самопроверка вне CODESYS)
 
-VERSION = u"1.11.0"
+VERSION = u"1.12.0"
 CONFIG_NAME = u"format_st.cfg"
-
-# Заводской fallback кнопки «Загрузить PLC_PRG»: если в CODESYS нет открытого
-# проекта, образец берётся из этого проекта (открывается и закрывается).
-# Для другой машины/другого проекта укажите свой путь — или пустую строку
-# (кнопка просто сообщит, что открытого проекта нет).
-FALLBACK_PROJECT = u""
 
 # каталог этого файла
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,16 +85,13 @@ SETTING_KEYS = [
 ]
 
 # --- пресеты ------------------------------------------------------------------
-# Встроенный пресет один — «Дефолт» (заводские настройки движка).
-# Пользовательские пресеты хранятся в format_st.cfg секциями [preset:Имя]
-# с теми же ключами, что и [engine]; их можно создавать, применять,
-# перезаписывать и удалять в окне настроек.
+# Встроенный пресет один — «По умолчанию»: это настройки, с которыми открыто
+# окно (снапшот default_cfg в build() — из format_st.cfg, а при --defaults
+# заводские значения движка). Пользовательские пресеты хранятся в
+# format_st.cfg секциями [preset:Имя] с теми же ключами, что и [engine];
+# их можно создавать, применять, перезаписывать и удалять в окне настроек.
 
-DEFAULT_PRESET = u"Дефолт"
-
-
-def preset_stweep():
-    return stfmt.STSettings()  # заводские дефолты
+DEFAULT_PRESET = u"По умолчанию"
 
 
 def preset_old_v13():
@@ -522,6 +514,9 @@ def run_dialog(owner=None):
             s = settings_from_cfg()
             if u"--defaults" in sys.argv:
                 s = stfmt.STSettings()   # заводские дефолты, без cfg
+            # «По умолчанию» = настройки, с которыми открыто окно:
+            # снапшот до любых правок в диалоге
+            default_cfg = _settings_to_cfg(s)
             controls = {}   # field -> (kind, control)
 
             form = Form()
@@ -679,69 +674,130 @@ def run_dialog(owner=None):
             lbl_src.Text = u"Образец кода до автоформатирования:"
             lbl_src.SetBounds(RX, 244, 300, 18)
 
-            def load_plc_prg(sender=None, args=None):
-                """Текущий код PLC_PRG: из открытого проекта (projects.primary),
-                иначе — из fallback-проекта FALLBACK_PROJECT (открывается и
-                закрывается)."""
+            def _obj_path(obj):
+                """Путь объекта в дереве проекта: 'Device/App/PLC_PRG'
+                (подъём по свойству parent до корня)."""
+                parts = []
+                try:
+                    cur = obj
+                    for _ in range(32):  # защита от зацикливания
+                        cur = cur.parent
+                        if cur is None:
+                            break
+                        try:
+                            if getattr(cur, u"is_root", False):
+                                break
+                        except Exception:
+                            pass
+                        try:
+                            parts.append(cur.get_name())
+                        except Exception:
+                            break
+                    parts.reverse()
+                    return u"/".join(parts)
+                except Exception:
+                    return u""
+
+            def load_module_code(sender=None, args=None):
+                """Список модулей открытого проекта -> выбор -> вставить код
+                выбранного модуля (объявления + реализация) в поле исходного
+                кода. По умолчанию выбран PLC_PRG, если он есть в проекте."""
                 # projects внедряется CODESYS в __main__ главного скрипта,
                 # в этом модуле его нет — достаём оттуда
                 import sys as _sys
                 _m = _sys.modules.get(u"__main__")
                 projects_api = getattr(_m, u"projects", None) if _m else None
-                proj = None
-                opened = False
-                if projects_api is not None:
-                    try:
-                        proj = projects_api.primary
-                    except Exception:
-                        proj = None
-                if proj is None:
-                    if projects_api is None:
-                        MessageBox.Show(form,
-                                        u"Объект projects недоступен: скрипт "
-                                        u"запущен вне CODESYS.",
-                                        u"FormatST", MessageBoxButtons.OK,
-                                        MessageBoxIcon.Warning)
-                        return
-                    if not FALLBACK_PROJECT or not os.path.isfile(FALLBACK_PROJECT):
-                        MessageBox.Show(form,
-                                        u"Открытого проекта нет, а fallback-проект "
-                                        u"(FALLBACK_PROJECT в начале файла) "
-                                        u"недоступен.",
-                                        u"FormatST", MessageBoxButtons.OK,
-                                        MessageBoxIcon.Warning)
-                        return
-                    try:
-                        proj = projects_api.open(FALLBACK_PROJECT)
-                        opened = True
-                    except Exception as e:
-                        MessageBox.Show(form,
-                                        u"Не удалось открыть проект:\n%s" % e,
-                                        u"FormatST", MessageBoxButtons.OK,
-                                        MessageBoxIcon.Warning)
-                        return
+                if projects_api is None:
+                    MessageBox.Show(form,
+                                    u"Объект projects недоступен: скрипт "
+                                    u"запущен вне CODESYS.",
+                                    u"FormatST", MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning)
+                    return
                 try:
-                    target = None
+                    proj = projects_api.primary
+                except Exception:
+                    proj = None
+                if proj is None:
+                    MessageBox.Show(form, u"Открытого проекта нет.",
+                                    u"FormatST", MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning)
+                    return
+                objs = []
+                try:
                     try:
                         children = proj.get_children(True)
                     except TypeError:
                         children = proj.get_children(recursive=True)
                     for obj in children:
                         try:
-                            if obj.get_name() == u"PLC_PRG":
-                                target = obj
-                                break
+                            if getattr(obj, u"has_textual_declaration", False) \
+                               or getattr(obj, u"has_textual_implementation",
+                                          False):
+                                objs.append(obj)
                         except Exception:
                             continue
-                    if target is None:
-                        MessageBox.Show(form,
-                                        u"В проекте не найден объект PLC_PRG.",
-                                        u"FormatST", MessageBoxButtons.OK,
-                                        MessageBoxIcon.Warning)
-                        return
+                except Exception as e:
+                    MessageBox.Show(form,
+                                    u"Не удалось перечислить объекты "
+                                    u"проекта:\n%s" % e,
+                                    u"FormatST", MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning)
+                    return
+                if not objs:
+                    MessageBox.Show(form,
+                                    u"В проекте нет модулей с текстовым "
+                                    u"кодом.",
+                                    u"FormatST", MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning)
+                    return
+                from System.Windows.Forms import ListBox
+                sel = Form()
+                sel.Text = u"Выберите модуль"
+                sel.FormBorderStyle = FormBorderStyle.FixedDialog
+                sel.MaximizeBox = False
+                sel.MinimizeBox = False
+                sel.ShowInTaskbar = False
+                sel.ClientSize = Size(480, 320)
+                lb = ListBox()
+                lb.SetBounds(12, 28, 456, 232)
+                lb.IntegralHeight = False
+                default_idx = 0
+                found_prg = False
+                for i, obj in enumerate(objs):
+                    try:
+                        nm = obj.get_name()
+                    except Exception:
+                        nm = u"<без имени>"
+                    p = _obj_path(obj)
+                    lb.Items.Add(nm if not p else u"%s   [%s]" % (nm, p))
+                    if nm == u"PLC_PRG" and not found_prg:
+                        default_idx = i
+                        found_prg = True
+                lb.SelectedIndex = default_idx
+                okb = Button()
+                okb.Text = u"Загрузить"
+                okb.SetBounds(258, 276, 110, 28)
+                okb.DialogResult = DialogResult.OK
+                cxb = Button()
+                cxb.Text = u"Отмена"
+                cxb.SetBounds(378, 276, 90, 28)
+                cxb.DialogResult = DialogResult.Cancel
+                sel.Controls.Add(lb)
+                sel.Controls.Add(okb)
+                sel.Controls.Add(cxb)
+                sel.AcceptButton = okb
+                sel.CancelButton = cxb
+                if sel.ShowDialog(form) != DialogResult.OK:
+                    return
+                idx = lb.SelectedIndex
+                if idx < 0:
+                    return
+                try:
+                    obj = objs[idx]
                     parts = []
-                    decl = getattr(target, u"textual_declaration", None)
-                    impl = getattr(target, u"textual_implementation", None)
+                    decl = getattr(obj, u"textual_declaration", None)
+                    impl = getattr(obj, u"textual_implementation", None)
                     if decl is not None:
                         parts.append(decl.text or u"")
                     if impl is not None:
@@ -751,28 +807,22 @@ def run_dialog(owner=None):
                     tb_src.Text = u"\n".join(parts).replace(u"\n", u"\r\n")
                     refresh_preview()
                 except Exception as e:
-                    MessageBox.Show(form, u"Ошибка чтения PLC_PRG:\n%s" % e,
+                    MessageBox.Show(form, u"Ошибка чтения модуля:\n%s" % e,
                                     u"FormatST", MessageBoxButtons.OK,
                                     MessageBoxIcon.Warning)
-                finally:
-                    if opened:
-                        try:
-                            proj.close()
-                        except Exception:
-                            pass
 
             def refresh_manually(sender=None, args=None):
                 refresh_preview()
 
             btn_load = Button()
-            btn_load.Text = u"Загрузить PLC_PRG"
+            btn_load.Text = u"Загрузить код модуля…"
             btn_load.SetBounds(RX + RW - 170, 240, 170, 24)
-            btn_load.Click += load_plc_prg
+            btn_load.Click += load_module_code
             tips.SetToolTip(btn_load,
-                            u"Вставить в поле исходного кода объявления и "
-                            u"реализацию PLC_PRG: из открытого проекта, "
-                            u"иначе — из fallback-проекта (FALLBACK_PROJECT "
-                            u"в начале файла).")
+                            u"Открыть список модулей открытого проекта и "
+                            u"вставить код выбранного (объявления и "
+                            u"реализация) в поле исходного кода. По "
+                            u"умолчанию выбран PLC_PRG, если он есть.")
 
             tb_src, gut_src = make_editor(True)
             gut_src.SetBounds(RX, 268, 34, 250)
@@ -814,11 +864,11 @@ def run_dialog(owner=None):
             tb_errs, _ = make_editor(False)
             tb_errs.ReadOnly = True
             tb_errs.BackColor = Color.White  # см. tb_out: ReadOnly = серый
-            tb_errs.SetBounds(LX, 728, GW, max(52, _bot_lim - 728))
+            tb_errs.SetBounds(LX, 740, GW, max(52, _bot_lim - 740))
             tb_errs.ForeColor = Color.Firebrick
             lbl_errs = Label()
             lbl_errs.Text = u"Места, которые парсер не смог разобрать:"
-            lbl_errs.SetBounds(LX, 704, 300, 18)
+            lbl_errs.SetBounds(LX, 718, 300, 18)
 
             def on_copy_errs(sender, args):
                 try:
@@ -937,13 +987,16 @@ def run_dialog(owner=None):
                 else:
                     c.ValueChanged += on_setting_changed
 
-            # --- пресеты ---
-            # «Дефолт» — заводские настройки; пользовательские пресеты
-            # хранятся в cfg секциями [preset:Имя]: можно создать (вписать
-            # имя, «Сохранить пресет»), применить, перезаписать и удалить.
+            # --- пресеты (группа «Преднастройки») ---
+            # «По умолчанию» — снапшот настроек, с которыми открыто окно
+            # (default_cfg); пользовательские пресеты хранятся в cfg
+            # секциями [preset:Имя]: можно создать (вписать имя,
+            # «Сохранить пресет»), применить, перезаписать и удалить.
+            g7 = group(u"Преднастройки", LX, 610, GW, 90)
             lbl_pre = Label()
             lbl_pre.Text = u"Пресет:"
-            lbl_pre.SetBounds(LX, 640, 60, 20)
+            lbl_pre.SetBounds(10, 26, 60, 20)
+            g7.Controls.Add(lbl_pre)
             from System.Windows.Forms import ComboBox, ComboBoxStyle
             presets = load_presets()
 
@@ -957,7 +1010,8 @@ def run_dialog(owner=None):
 
             def apply_preset(name):
                 if name == DEFAULT_PRESET:
-                    p = stfmt.STSettings()
+                    # «По умолчанию» = настройки, с которыми открыто окно
+                    p = apply_cfg(stfmt.STSettings(), default_cfg)
                 elif name in presets:
                     p = apply_cfg(stfmt.STSettings(), presets[name])
                 else:
@@ -973,7 +1027,8 @@ def run_dialog(owner=None):
             cb_pre = ComboBox()
             cb_pre.DropDownStyle = ComboBoxStyle.DropDown
             refresh_preset_list()
-            cb_pre.SetBounds(LX + 60, 636, 190, 23)
+            cb_pre.SetBounds(70, 22, 190, 23)
+            g7.Controls.Add(cb_pre)
 
             def on_preset(sender, args):
                 if cb_pre.SelectedItem is not None:
@@ -982,7 +1037,8 @@ def run_dialog(owner=None):
 
             btn_papply = Button()
             btn_papply.Text = u"Применить"
-            btn_papply.SetBounds(LX + 258, 635, 95, 25)
+            btn_papply.SetBounds(268, 21, 95, 25)
+            g7.Controls.Add(btn_papply)
 
             def on_papply(sender, args):
                 name = unicode(cb_pre.Text).strip()
@@ -994,7 +1050,8 @@ def run_dialog(owner=None):
 
             btn_psave = Button()
             btn_psave.Text = u"Сохранить пресет"
-            btn_psave.SetBounds(LX + 361, 635, 145, 25)
+            btn_psave.SetBounds(371, 21, 145, 25)
+            g7.Controls.Add(btn_psave)
 
             def on_psave(sender, args):
                 try:
@@ -1022,7 +1079,8 @@ def run_dialog(owner=None):
 
             btn_pdel = Button()
             btn_pdel.Text = u"Удалить пресет"
-            btn_pdel.SetBounds(LX + 60, 668, 145, 25)
+            btn_pdel.SetBounds(70, 52, 145, 25)
+            g7.Controls.Add(btn_pdel)
 
             def on_pdel(sender, args):
                 try:
@@ -1067,10 +1125,9 @@ def run_dialog(owner=None):
             cancel.DialogResult = DialogResult.Cancel
             cancel.SetBounds(1050, _btn_y, 100, 28)
 
-            for c in (g1, g2, g3, g4, g5, g6, lbl_src, gut_src,
+            for c in (g1, g2, g3, g4, g5, g6, g7, lbl_src, gut_src,
                       tb_src, lbl_out, gut_out, tb_out, tb_errs, lbl_errs,
-                      btn_copy, btn_load, btn_fmt, ck_auto, lbl_pre, cb_pre,
-                      btn_papply, btn_psave, btn_pdel, ok, cancel):
+                      btn_copy, btn_load, btn_fmt, ck_auto, ok, cancel):
                 form.Controls.Add(c)
             # при изменении размера окна поля предпросмотра растут по ширине,
             # а нижняя граница «Предпросмотра» и «Ошибок» следует за высотой

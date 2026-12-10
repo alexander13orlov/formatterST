@@ -228,6 +228,10 @@ class STSettings(object):
         self.remove_blank_in_var = False  # убирать пустые строки внутри
                                           # VAR-блоков
         self.blank_at_end = 0  # 0 — в самый конец текста не вставлять пустую
+        self.blank_around_case_labels = False  # пустые строки ВОКРУГ меток
+                                               # CASE: перед первой меткой,
+                                               # между метками, после последней
+                                               # ветви (перед END_CASE)
         # --- регистр ---
         self.keywords_upper = True      # KeywordsToUpper
         # --- пробелы (SpacesSettings) ---
@@ -240,7 +244,16 @@ class STSettings(object):
         self.space_after_colon = True    # пробел после ':' (объявления)
         self.stmt_newline_after_label = True  # оператор ветви CASE — с новой строки
         self.single_stmt_on_label_line = False  # одиночный оператор ветви
-                                             # CASE — на строке с меткой
+                                              # CASE — на строке с меткой
+        self.stmts_one_per_line = True      # каждый оператор — на своей
+                                            # строке (при выключенном
+                                            # keep_breaks; при keep_breaks
+                                            # действует раскладка автора)
+        self.break_at_stmt_boundary = False  # длинную строку разбивать в
+                                             # первую очередь на границе
+                                             # операторов (после ';'); если
+                                             # границ нет — как обычно
+                                             # (после ','/'('/оператора)
         # --- вызовы и перенос ---
         self.stack_args_min = 200       # аргументов >= N -> каждый на своей
                                         # строке (без пустых между ними)
@@ -250,6 +263,11 @@ class STSettings(object):
         self.align_var_declarations = True
         self.align_var_assignments = False
         self.align_invocation_params = False
+        self.align_case_assignments = False   # подряд идущие присваивания
+                                              # в ветвях CASE — в столбик по ':='
+        self.align_case_label_stmt = False    # одиночная ветвь CASE «метка:
+                                              # оператор» — оператор в столбик
+                                              # после самой длинной метки
         # --- инициализаторы массивов ---
         self.stack_array_min = 5        # элементов массива >= N -> столбиком,
                                         # как аргументы вызова (0 = никогда)
@@ -870,6 +888,9 @@ class Formatter(object):
         branch_wrap = [0]     # тело ветви CASE — на уровень глубже метки
         case_hdr = []        # уровни, на которых записаны заголовки
                              # открытых CASE (для меток/ELSE/END_CASE)
+        case_lbl_seen = []   # к каждому открытому CASE (параллельно
+                             # case_hdr): видена ли уже хотя бы одна метка
+                             # (для пустой строки между метками)
         pending_else = [False]  # ELSE ветви CASE: тело глубже после его строки
         branch_join = [False]  # операторы ветви CASE пишутся в одну строку
         label_join_next = [False]  # следующий авторский перенос после
@@ -877,6 +898,9 @@ class Formatter(object):
                                    # приклеить к метке)
         arr_depth = [0]       # глубина инициализаторов массивов [...]
         events = []          # метки для политики пустых строк
+        forced_blanks = []   # индексы пустых строк, вставленных настройкой
+                             # (blank_around_case_labels): от схлопывания
+                             # и удаления на границе вложенности не зависят
         limit = s.max_line_length
 
         # предросчёт: вызовы, где аргументов >= stack_args_min —
@@ -1014,10 +1038,14 @@ class Formatter(object):
 
             # --- сохранение авторских пустых строк ПЕРЕД комментарием
             # (комментарий — токен, и общий контроль пропуска ниже он
-            # не достигает из-за continue в ветке комментариев) ---
+            # не достигает из-за continue в ветке комментариев).
+            # Только при keep_breaks: без «сохранения авторских
+            # переносов» авторские пустые строки не сохраняются вовсе
+            # (раскладку ведёт политика пустых строк blank_*). ---
             if name in ('COMMENT', 'LINE_COMMENT') \
                     and prev_line_end is not None \
                     and tline > prev_line_end + 1 and s.max_blank_lines > 0 \
+                    and s.keep_breaks \
                     and not (stack and stack[-1] == u'CASE') \
                     and not (s.remove_blank_in_var and stack
                              and stack[-1].upper().startswith(u'VAR')):
@@ -1105,12 +1133,15 @@ class Formatter(object):
 
             # --- сохранение авторских пустых строк (как в 1.2):
             # между токенами был пропуск строк — вставляем до
-            # max_blank_lines. Работает и при keep_breaks=True: раньше
-            # в этом режиме авторские пустые строки терялись совсем.
-            # В теле CASE (между метками) авторские пустые строки не
-            # сохраняются — между метками их быть не должно.
+            # max_blank_lines. Работает ТОЛЬКО при keep_breaks=True:
+            # без «сохранения авторских переносов» авторские пустые
+            # строки не сохраняются вовсе (раскладку ведёт политика
+            # blank_*). В теле CASE (между метками) авторские пустые
+            # строки не сохраняются — между метками их быть не должно
+            # (вставляет отдельная настройка blank_around_case_labels).
             if prev_line_end is not None \
                     and tline > prev_line_end + 1 and s.max_blank_lines > 0 \
+                    and s.keep_breaks \
                     and not (stack and stack[-1] == u'CASE') \
                     and not (s.remove_blank_in_var and stack
                              and stack[-1].upper().startswith(u'VAR')):
@@ -1149,11 +1180,22 @@ class Formatter(object):
                     # а не на уровне метки ветви
                     branch_wrap[0] = prev_branch
                 if popped == 'CASE' and case_hdr:
+                    # «Пустые строки вокруг меток CASE»: пустая ПОСЛЕ
+                    # последней ветви (перед END_CASE). Ненапечатанный хвост
+                    # тела (keep_breaks) выводим до пустой.
+                    if s.blank_around_case_labels:
+                        if cur:
+                            flush()
+                        if out_lines and out_lines[-1].strip() != u'':
+                            out_lines.append(u'')
+                            forced_blanks.append(len(out_lines) - 1)
                     # END_CASE — на уровне, где записан его заголовок;
                     # последующие операторы (тело внешней ветви) — там же.
                     # Для вложенного CASE это возвращает уровень тела
                     # внешней ветви, а не «чистый» уровень стека.
                     popped_hdr = case_hdr.pop()
+                    if case_lbl_seen:
+                        case_lbl_seen.pop()
                     branch_wrap[0] = (popped_hdr - len(stack)
                                       - wrap_depth[0])
                     pending_else[0] = False
@@ -1166,6 +1208,18 @@ class Formatter(object):
             # с предыдущим, и flush на ';' не делался)
             if idx in case_label_start and (branch_join[0] or cur):
                 flush()
+            if idx in case_label_start:
+                # «Пустые строки вокруг меток CASE»: перед КАЖДОЙ меткой —
+                # одна пустая (в т.ч. перед первой, после «CASE ... OF»).
+                # Пустая, вставленная здесь, защищена от схлопывания
+                # (forced_blanks) — иначе правило «пустая на границе
+                # вложенности» её тут же уберёт (метка уровнем выше тела).
+                if (s.blank_around_case_labels and case_hdr
+                        and out_lines and out_lines[-1].strip() != u''):
+                    out_lines.append(u'')
+                    forced_blanks.append(len(out_lines) - 1)
+                if case_hdr:
+                    case_lbl_seen[-1] = True
                 branch_join[0] = False
 
             # --- перенос строки перед токеном ---
@@ -1212,14 +1266,41 @@ class Formatter(object):
             stack_break = (ttext == u',' and idx in stack_commas)
             if cur and not stack_break:
                 if limit and line_len() + 1 + len(ttext) > limit:
-                    prev_txt = cur[-1][-1] if cur else u''
-                    if (prev_txt in (u',', u'(')
-                            or ttext.upper() in _BIN_OPS
-                            or cur[-1].upper() in _WRAP_AFTER_OPS
-                            or (branch_join[0]
-                                and cur[-1].endswith(u';'))):
-                        flush(reset_wrap=False)
-                        wrap_depth[0] += 1
+                    # «Перенос на границе операторов»: если в строке уже
+                    # есть завершённые операторы (';'), последний сдвигаем
+                    # на следующую строку — граница МЕЖДУ операторами,
+                    # следующая строка с обычным отступом (без доп.
+                    # уровня). Повторяем, пока в строке не останется один
+                    # (текущий) оператор; дальше — обычный перенос
+                    # посередине выражения (+1 уровень отступа).
+                    _popped = False
+                    while (s.break_at_stmt_boundary and cur
+                           and not pending_else[0]
+                           and limit
+                           and line_len() + 1 + len(ttext) > limit):
+                        bi = -1
+                        for _j in range(len(cur) - 1, -1, -1):
+                            if cur[_j].endswith(u';'):
+                                bi = _j
+                                break
+                        if bi < 0:
+                            break
+                        seg = u' '.join(cur[:bi + 1])
+                        del cur[:bi + 1]
+                        out_lines.append(
+                            self._indent(len(stack) + wrap_depth[0]
+                                         + branch_wrap[0]) + seg)
+                        wrap_depth[0] = stack_floor[0]
+                        _popped = True
+                    if not _popped:
+                        prev_txt = cur[-1][-1] if cur else u''
+                        if (prev_txt in (u',', u'(')
+                                or ttext.upper() in _BIN_OPS
+                                or cur[-1].upper() in _WRAP_AFTER_OPS
+                                or (branch_join[0]
+                                    and cur[-1].endswith(u';'))):
+                            flush(reset_wrap=False)
+                            wrap_depth[0] += 1
 
             # токен стоит в начале печатной строки (до приклеивания его к
             # строке): событие «тело начинается» печатаем только для
@@ -1265,20 +1346,29 @@ class Formatter(object):
                         cur[-1] += u':'
                     else:
                         cur.append(u':')
-                    if s.stmt_newline_after_label:
-                        # одиночный оператор ветви — на строке с меткой,
-                        # даже при включённом «с новой строки»
-                        if s.single_stmt_on_label_line \
-                                and _branch_single_stmt(real, idx + 1):
-                            branch_join[0] = True
-                            label_join_next[0] = True
-                        else:
-                            flush()
-                            # тело ветви CASE — на уровень глубже метки
-                            branch_wrap[0] += 1
-                            label_stmt[0] = True
-                            label_line[0] = tline
+                    # Одиночный оператор ветви + «одиночный оператор на одной
+                    # строке с меткой» — склеиваем; при keep_breaks — только
+                    # если автор сам записал его в строку с меткой (его
+                    # перенос не ломаем)
+                    if (s.single_stmt_on_label_line
+                            and _branch_single_stmt(real, idx + 1)
+                            and (not s.keep_breaks
+                                 or len(real) <= idx + 1
+                                 or real[idx + 1][2] == tline)):
+                        branch_join[0] = True
+                        label_join_next[0] = True
+                    elif s.stmt_newline_after_label or s.keep_breaks:
+                        # Метка — на своей строке: «с новой строки» включено,
+                        # либо keep_breaks (авторская раскладка тела
+                        # сохраняется, но метка с несколькими операторами
+                        # в одну строку не склеивается — нечитабельно)
+                        flush()
+                        # тело ветви CASE — на уровень глубже метки
+                        branch_wrap[0] += 1
+                        label_stmt[0] = True
+                        label_line[0] = tline
                     else:
+                        # «с новой строки» и keep_breaks выключены:
                         # операторы ветви пишутся в одну строку (с переносом
                         # по лимиту и доп. отступом продолжения)
                         branch_join[0] = True
@@ -1385,6 +1475,7 @@ class Formatter(object):
                 pushes.append('REPEAT')
             elif name == 'CASE':
                 pushes.append('CASE')  # CASE нет в _OPENER_KEYWORDS
+                case_lbl_seen.append(False)
                 # уровень строки, где записан заголовок — для меток/ELSE/
                 # END_CASE этого (в т.ч. вложенного) CASE
                 case_hdr.append(len(stack) + wrap_depth[0]
@@ -1460,13 +1551,21 @@ class Formatter(object):
 
             # --- перенос строки после токена ---
             # (OF: только внутри CASE; вне CASE — ARRAY[1..10] OF INT)
-            # SEMICOLON не рвёт строку в «склеенной» ветви CASE
+            # SEMICOLON: «каждый оператор на своей строке»
+            # (stmts_one_per_line); в «склеенной» ветви CASE (оператор
+            # приклеен к метке, branch_join) перенос после ';' подавлен —
+            # но только у ПРЯМОГО оператора ветви (верх стека — сам CASE):
+            # внутри вложенных блоков ветви (IF/FOR/...) операторы
+            # разбиваются на строки как обычно.
             nxt = real[idx + 1][1].upper() if idx + 1 < len(real) else u''
+            semi_no_break = (name == 'SEMICOLON' and (
+                not s.stmts_one_per_line
+                or (branch_join[0] and case_active()
+                    and (not stack or stack[-1] == u'CASE'))))
             if not s.keep_breaks and (
                     (name in _NEWLINE_AFTER
                      and not (name == 'OF' and not case_active())
-                     and not (name == 'SEMICOLON' and branch_join[0]
-                              and case_active()))
+                     and not semi_no_break)
                     or name == 'REPEAT'
                     or (name in _OPENER_KEYWORDS
                         and name not in _HEADER_OPENERS
@@ -1484,8 +1583,10 @@ class Formatter(object):
             last_txt[0] = ttext
 
         flush()
-        result = self._blank_lines(out_lines, events)
-        if s.single_line_if:
+        result = self._blank_lines(out_lines, events, forced_blanks)
+        # keep_breaks ПОДАВЛЯЕТ склейку: авторская раскладка IF (и в строку,
+        # и с переносами) остаётся как у автора
+        if s.single_line_if and not s.keep_breaks:
             result = self._join_single_line_ifs(result)
         result = self._align_columns(result)
         # чистим хвост
@@ -1558,8 +1659,9 @@ class Formatter(object):
         return out
 
     # -- политика пустых строк -----------------------------------------------
-    def _blank_lines(self, lines, events):
+    def _blank_lines(self, lines, events, forced=None):
         s = self.s
+        forced_set = set(forced or ())
 
         def _indent_of(l):
             return len(l) - len(l.lstrip())
@@ -1592,10 +1694,20 @@ class Formatter(object):
         for i, ln in enumerate(lines):
             if ln.strip() == u'':
                 run += 1
+                if i in forced_set:
+                    # пустая, вставленная настройкой (между метками CASE),
+                    # — не трогать ни схлопыванием, ни правилом границы
+                    idx_map.append(len(cleaned))
+                    cleaned.append(ln)
+                    continue
                 p, q = prev_nb[i], next_nb[i]
                 drop_run = (p >= 0 and q < n
                             and _indent_of(lines[q]) < _indent_of(lines[p]))
-                if drop_run or run > s.max_blank_lines:
+                # схлопывание авторских серий — только при keep_breaks:
+                # без него авторских пустых в `lines` нет (они не
+                # сохраняются), а вставленные политикой пустые лимитом
+                # не ограничиваются
+                if drop_run or (s.keep_breaks and run > s.max_blank_lines):
                     idx_map.append(None)
                     continue
             else:
@@ -1723,9 +1835,33 @@ class Formatter(object):
                 i += 1
             return ln, u''
 
+        def no_str(cc):
+            # код БЕЗ содержимого строковых литералов: ':' и '//' внутри
+            # строки ('msg := "ошибка: смотрите";') не должны ломать
+            # распознавание присваиваний/объявлений
+            out = []
+            in_str = False
+            i = 0
+            while i < len(cc):
+                c = cc[i]
+                if in_str:
+                    if c == u"'":
+                        if i + 1 < len(cc) and cc[i + 1] == u"'":
+                            i += 1  # '' — экранированная кавычка
+                        else:
+                            in_str = False
+                else:
+                    if c == u"'":
+                        in_str = True
+                    else:
+                        out.append(c)
+                i += 1
+            return u''.join(out)
+
         groups = []
         # строки внутри CASE-заголовков/ветвей не выравниваем как объявления
         in_case = [False] * len(lines)
+        case_id = [0] * len(lines)   # глубина CASE для строки (0 — вне CASE)
         cdepth = 0
         for k, ln in enumerate(lines):
             t = ln.strip()
@@ -1734,6 +1870,7 @@ class Formatter(object):
             elif t.upper() == u'END_CASE' and cdepth > 0:
                 cdepth -= 1
             in_case[k] = cdepth > 0
+            case_id[k] = cdepth
         i = 0
         while i < len(lines):
             ln = lines[i]
@@ -1743,17 +1880,18 @@ class Formatter(object):
                 continue
             pred = None
             cc0 = code_part(ln)[0]
-            if s.align_assignments and u':=' in cc0 \
-                    and u':' not in cc0.replace(u':=', u''):
+            ns0 = no_str(cc0)
+            if s.align_assignments and u':=' in ns0 \
+                    and u':' not in ns0.replace(u':=', u''):
                 pred = 'assign'
             elif s.align_eol_comments and u'//' in ln:
                 code, cmt = code_part(ln)
                 if cmt and code.strip():
                     pred = 'eol'
             elif s.align_var_declarations \
-                    and u':' in cc0.replace(u':=', u'') \
+                    and u':' in ns0.replace(u':=', u'') \
                     and cc0.rstrip().endswith(u';') \
-                    and u'(' not in cc0.split(u':')[0]:
+                    and u'(' not in ns0.split(u':')[0]:
                 pred = 'decl'
             if pred is None:
                 i += 1
@@ -1767,11 +1905,11 @@ class Formatter(object):
                 cj = code_part(lj)[0] if pred == 'eol' else lj
                 ok = False
                 if pred == 'assign':
-                    cc = code_part(lj)[0]
+                    cc = no_str(code_part(lj)[0])
                     ok = (u':=' in cc
                           and u':' not in cc.replace(u':=', u''))
                 elif pred == 'decl':
-                    cc = code_part(lj)[0]
+                    cc = no_str(code_part(lj)[0])
                     ok = (u':' in cc.replace(u':=', u'')
                           and cc.rstrip().endswith(u';')
                           and u'(' not in cc.split(u':')[0])
@@ -1785,8 +1923,93 @@ class Formatter(object):
                 groups.append((pred, i, j))
             i = j if j > i else i + 1
 
+        # «Выравнивание по ':=' внутри CASE»: внутри CASE ищем серии подряд
+        # идущих присваиваний в теле ветви (рядовые строки одного отступа,
+        # ЛЕВАЯ часть — идентификатор с точками, без метки перед ':=':
+        # меточные строки «1: ...» и «a.b: ...» не подходят и обрывают серию).
+        # Вложенные CASE и END_CASE не мешают: это тоже строки внутри CASE.
+        if s.align_case_assignments:
+            lhs = re.compile(
+                u"^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*"
+                u"\\s*:=")
+
+            def case_col(k):
+                ln = lines[k]
+                if not in_case[k] or not ln.strip():
+                    return None
+                code, _cmt = code_part(ln)
+                # code_part оставляет начальные пробелы отступа
+                if not lhs.match(code.lstrip()):
+                    return None
+                return indent_of(ln) + code.find(u':=')
+
+            i = 0
+            while i < len(lines):
+                col_i = case_col(i)
+                if col_i is None:
+                    i += 1
+                    continue
+                base_ind = indent_of(lines[i])
+                j = i + 1
+                while j < len(lines):
+                    if (not in_case[j] or not lines[j].strip()
+                            or indent_of(lines[j]) != base_ind
+                            or case_col(j) is None):
+                        break
+                    j += 1
+                if j - i >= 2:
+                    groups.append((u'case', i, j))
+                i = j if j > i else i + 1
+
+        # «Выравнивание оператора по метке»: одиночные ветви CASE
+        # «метка: оператор;» — первый символ оператора в одной колонке
+        # после самой длинной метки этого CASE (группа — метки одного
+        # CASE и одного отступа: вложенные CASE имеют другой отступ и
+        # не мешают; многострочные ветви «метка:» сами по себе — не
+        # одиночные, в группу не входят).
+        if s.align_case_label_stmt:
+            lbl_re = re.compile(
+                u"^([A-Za-z0-9_#][A-Za-z0-9_.#]*"
+                u"(?:[.,][A-Za-z0-9_#][A-Za-z0-9_.#]*)*)"
+                u"\\s*:(.*)$")
+            groups_lbl = {}
+            for k in range(len(lines)):
+                if not in_case[k] or not lines[k].strip():
+                    continue
+                t = lines[k].strip()
+                if t.upper().startswith((u'CASE', u'ELSE', u'END_')):
+                    continue
+                m = lbl_re.match(t)
+                if not m:
+                    continue
+                label, stmt = m.group(1), m.group(2)
+                # не присваивание: после ':' метки не должно быть '='
+                if (u':=' in label or u'(' in label or u';' in label
+                        or not stmt.strip()
+                        or stmt.lstrip()[:1] == u'='):
+                    continue
+                groups_lbl.setdefault((case_id[k], indent_of(lines[k])),
+                                      []).append(k)
+            for items in groups_lbl.values():
+                if len(items) < 2:
+                    continue
+                labels = [lbl_re.match(lines[k].strip()).group(1)
+                          for k in items]
+                col = (indent_of(lines[items[0]])
+                       + max(len(lb) for lb in labels) + 2)  # ':' + пробел
+                for k in items:
+                    t = lines[k].strip()
+                    colon = t.find(u':')
+                    first = len(t) - len(t[colon + 1:].lstrip())
+                    sp = col - (indent_of(lines[k])
+                                + len(lbl_re.match(t).group(1)) + 1)
+                    if sp > 1 and first < col:
+                        lines[k] = (u' ' * indent_of(lines[k])
+                                     + t[:colon + 1] + u' ' * sp
+                                     + t[first:])
+
         for pred, a, b in groups:
-            if pred == 'assign':
+            if pred in ('assign', u'case'):
                 cols = []
                 for k in range(a, b):
                     code, _ = code_part(lines[k])
@@ -1874,6 +2097,9 @@ def format_text(text, indent_spaces=None, keep_breaks=None,
         except Exception as exc:  # кодировка — не повод отказываться
             log(u'ПРЕДУПРЕЖДЕНИЕ: исправление кодировки не выполнено: %s'
                 % (exc,))
+    # {attribute ...} — атрибуты объекта CODESYS: не форматировать,
+    # вернуть как есть (см. _protect_attr_blocks)
+    text, attr_blocks = _protect_attr_blocks(text)
     # прагма отключения форматтера: {FormatST off} ... {FormatST on}
     # (регистронезависимо). Внутри выключенного диапазона текст не меняется;
     # включённые участки форматируются независимо.
@@ -1895,11 +2121,67 @@ def format_text(text, indent_spaces=None, keep_breaks=None,
         except STFormatError as exc:
             errors.append(str(exc))
             out_parts.append(seg)
-    return u''.join(out_parts), errors
+    result = u''.join(out_parts)
+    if attr_blocks:
+        result = _restore_attr_blocks(result, attr_blocks)
+        log(u'{attribute ...}: блоков передано без изменений — %d.'
+            % len(attr_blocks))
+    return result, errors
 
 
 _PRAGMA_OFF_RE = re.compile(r'\{\s*formatst\s+off\s*\}', re.I)
 _PRAGMA_ON_RE = re.compile(r'\{\s*formatst\s+on\s*\}', re.I)
+
+# {attribute 'имя' := 'значение'} — атрибуты объекта CODESYS: блок в начале
+# текстовой секции (объявления). Грамматике IEC 61131-3 неизвестен —
+# маскируем комментарием, чтобы форматировать остальное, и возвращаем как есть
+_ATTR_BLOCK_RE = re.compile(u'\\{\\s*attribute\\b', re.I)
+_ATTR_PLACEHOLDER = u'(*__FMTST_ATTR%d__*)'
+
+
+def _protect_attr_blocks(text):
+    """Маскирует блоки {attribute ...} плейсхолдер-комментариями.
+
+    Возвращает (masked_text, [блоки]). Блок ищется до закрывающей '}'
+    (строковые литералы внутри блока учитываются — ' в них не закрывает).
+    Незакрытый блок не маскируется (останется ошибкой разбора, как раньше).
+    """
+    blocks = []
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        m = _ATTR_BLOCK_RE.search(text, i)
+        if not m:
+            out.append(text[i:])
+            break
+        out.append(text[i:m.start()])
+        j, in_s = m.end(), False
+        while j < n:
+            c = text[j]
+            if in_s:
+                if c == u"'":
+                    in_s = False
+            elif c == u"'":
+                in_s = True
+            elif c == u'}':
+                break
+            j += 1
+        if j >= n:
+            out.append(text[m.start():])
+            break
+        out.append(_ATTR_PLACEHOLDER % len(blocks))
+        blocks.append(text[m.start():j + 1])
+        i = j + 1
+    return u''.join(out), blocks
+
+
+def _restore_attr_blocks(text, blocks):
+    """Возвращает маскированные блоки; плейсхолдер мог получить отступ
+    форматирования — он отбрасывается (блок лежит в начале строки)."""
+    for idx, block in enumerate(blocks):
+        text = re.sub(u'^\\s*' + re.escape(_ATTR_PLACEHOLDER % idx),
+                      block, text, count=1, flags=re.M)
+    return text
 
 
 def _comment_guard(line, pos):

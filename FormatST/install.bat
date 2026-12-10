@@ -23,6 +23,7 @@ if not exist "%SRC%format.ico"              goto :err
 if not exist "%SRC%format_active.py"        goto :err
 if not exist "%SRC%stfmt.py"                goto :err
 if not exist "%SRC%settings_dialog.py"      goto :err
+if not exist "%SRC%dump_not_formatted.py"   goto :err
 if not exist "%SRC%STParserNet.dll"         goto :err
 if not exist "%SRC%Antlr4.Runtime.Standard.dll" goto :err
 
@@ -46,6 +47,7 @@ if not exist "!SD!" mkdir "!SD!"
 copy /Y "%SRC%format_active.py"   "!SD!\" >nul || goto :err
 copy /Y "%SRC%stfmt.py"           "!SD!\" >nul || goto :err
 copy /Y "%SRC%settings_dialog.py" "!SD!\" >nul || goto :err
+copy /Y "%SRC%dump_not_formatted.py" "!SD!\" >nul || goto :err
 call :dll "!SD!"
 copy /Y "%SRC%Antlr4.Runtime.Standard.dll" "!SD!\" >nul || goto :err
 
@@ -68,6 +70,7 @@ copy /Y "%SRC%format.ico"       "%~1\" >nul || goto :err
 copy /Y "%SRC%format_active.py" "%~1\" >nul || goto :err
 copy /Y "%SRC%stfmt.py"         "%~1\" >nul || goto :err
 copy /Y "%SRC%settings_dialog.py" "%~1\" >nul || goto :err
+copy /Y "%SRC%dump_not_formatted.py" "%~1\" >nul || goto :err
 call :dll "%~1"
 copy /Y "%SRC%Antlr4.Runtime.Standard.dll" "%~1\" >nul || goto :err
 goto :eof

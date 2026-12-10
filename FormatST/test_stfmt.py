@@ -164,7 +164,8 @@ check('stack_args_min 200', st.stack_args_min == 200)
 check('align off by default', st.align_assignments is False
       and st.align_eol_comments is False
       and st.align_var_declarations is True
-      and st.align_invocation_params is False)
+      and st.align_invocation_params is False
+      and st.align_case_assignments is False)
 
 print('14) Регистр ключевых слов (keywords_upper)')
 out, errs = stfmt.format_text(u'if berror then\nicount := 1;\nend_if')
@@ -244,8 +245,10 @@ check('cyrillic restored', u'Абвгде, привет мир' in out
 logtxt = u'\n'.join(stfmt.get_log())
 check('log has encoding entries', u'кодировка' in logtxt
       and u'строка 1' in logtxt, logtxt)
-check('log shows what->what', u'Àáâãäå' in logtxt
-      and u'Абвгде' in logtxt, logtxt)
+# лог пишет пары 'было' -> 'стало' через repr (%r: чтобы многострочные
+# комментарии не рвали строку лога) — кракозябры в repr'е как \x-коды
+check('log shows what->what', u'строка 1' in logtxt
+      and u'->' in logtxt and u'\\xc0' in logtxt, logtxt)
 # идемпотентность
 out2, _ = stfmt.format_text(out)
 check('encoding fix idempotent', out2 == out, repr(out2))
@@ -627,7 +630,9 @@ check('bl: repeat idempotent', o4 == out, repr(o4))
 
 # 26.2 keep_breaks: авторские переносы сохраняются и внутри ветвей
 # CASE (раньше оператор ветви принудительно разбивался на ';' —
-# «сохранять авторские переносы» внутри CASE не работал)
+# «сохранять авторские переносы» внутри CASE не работал). Метка —
+# на своей строке, авторская раскладка ТЕЛА ветви сохраняется
+# («a := 1; b := 2;» остаётся в одной строке)
 KB_SRC = (
     u"FUNCTION_BLOCK FB\n"
     u"VAR\n"
@@ -658,6 +663,10 @@ check('kb: keep: next label on its own line',
       lines[i42] == u'        42:'
       and lines[i42 + 1] == u'            bDone := TRUE;',
       repr(lines[i42 - 1:i42 + 3]))
+i_els = [i for i, l in enumerate(lines) if l.strip() == u'ELSE'][0]
+check('kb: keep: author newline after ELSE kept',
+      lines[i_els + 1] == u'            a := 0;',
+      repr(lines[i_els - 1:i_els + 3]))
 check('kb: keep: outside CASE author line kept (was working)',
       u'    a := 1; b := 2;' in lines, repr(lines))
 o5, _ = stfmt.format_text(out, settings=s)
@@ -677,7 +686,7 @@ check('kb: non-keep unchanged: one per line in branch',
 # 26.3 отступы вложенного CASE: метки/ELSE/END_CASE — относительно
 # своего заголовка; после END_CASE операторы внешней ветви — на уровне
 # тела ветви (раньше метки и END_CASE вложенного CASE сдвигались на
-# уровень вверх)
+# уровень вверх). Метка `1:` — на своей строке, оператор — в теле
 NC_SRC = (
     u"FUNCTION_BLOCK FB\n"
     u"VAR\n"
@@ -865,28 +874,40 @@ check('st: space_after_colon',
       u'x :INT' in fmt_set('space_after_colon', False, SRC)
       and u'x : INT' in fmt_set('space_after_colon', True, SRC))
 
-# 27.21 stmt_newline_after_label
+# 27.21 stmt_newline_after_label (при выключенном keep_breaks; при
+# включённом keep_breaks настройка подавляется — см. 27.32)
 SRC = u"CASE a OF\n    1: b := 3;\nEND_CASE\n"
-o_lab = fmt_set('stmt_newline_after_label', True, SRC)
-o_join = fmt_set('stmt_newline_after_label', False, SRC)
+s = stfmt.STSettings()
+s.keep_breaks = False
+s.stmt_newline_after_label = True
+o_lab, e_lab = stfmt.format_text(SRC, settings=s)
+s.stmt_newline_after_label = False
+o_join, e_join = stfmt.format_text(SRC, settings=s)
 check('st: stmt_newline_after_label True',
-      u'1:' in [l.strip() for l in o_lab.split('\n')], repr(o_lab))
+      e_lab == []
+      and u'1:' in [l.strip() for l in o_lab.split('\n')], repr(o_lab))
 check('st: stmt_newline_after_label False (в строку)',
-      u'1: b := 3;' in o_join, repr(o_join))
+      e_join == [] and u'1: b := 3;' in o_join, repr(o_join))
 
-# 27.21b single_stmt_on_label_line
+# 27.21b single_stmt_on_label_line (keep_breaks выключен — иначе
+# подавляет, см. 27.32)
 SRC = (u"CASE a OF\n"
        u"    1:\n        b := 3;\n"
        u"    2:\n        b := 1;\n        b := 2;\n"
        u"END_CASE\n")
-o_s1 = fmt_set('single_stmt_on_label_line', True, SRC)
-o_s0 = fmt_set('single_stmt_on_label_line', False, SRC)
+s = stfmt.STSettings()
+s.keep_breaks = False
+s.single_stmt_on_label_line = True
+o_s1, e_s1 = stfmt.format_text(SRC, settings=s)
+s.single_stmt_on_label_line = False
+o_s0, e_s0 = stfmt.format_text(SRC, settings=s)
 check('st: single_stmt_on_label_line True (одиночный — в строку с меткой)',
-      u'1: b := 3;' in o_s1
+      e_s1 == [] and u'1: b := 3;' in o_s1
       and u'2:' in [l.strip() for l in o_s1.split('\n')],
       repr(o_s1))
 check('st: single_stmt_on_label_line False (операторы — с новой строки)',
-      u'1:' in [l.strip() for l in o_s0.split('\n')], repr(o_s0))
+      e_s0 == []
+      and u'1:' in [l.strip() for l in o_s0.split('\n')], repr(o_s0))
 
 # 27.22 stack_args_min
 SRC = u"a := f(x1, x2, x3);\n"
@@ -952,12 +973,17 @@ check('st: stack_array_min 2 vs 0',
       u'[1, 2, 3]' in o_one
       and u'[1, 2, 3]' not in o_stk, repr((o_stk, o_one)))
 
-# 27.29 single_line_if
+# 27.29 single_line_if (keep_breaks выключен — иначе подавляет, см. 27.32)
 SRC = u"IF a > 0 THEN\n    b := 1;\nELSE\n    b := 2;\nEND_IF\n"
-o_one = fmt_set('single_line_if', True, SRC)
-o_mlt = fmt_set('single_line_if', False, SRC)
+s = stfmt.STSettings()
+s.keep_breaks = False
+s.single_line_if = True
+o_one, e_one = stfmt.format_text(SRC, settings=s)
+s.single_line_if = False
+o_mlt, e_mlt = stfmt.format_text(SRC, settings=s)
 check('st: single_line_if',
-      u'IF a > 0 THEN b := 1; ELSE b := 2; END_IF' in o_one
+      e_one == [] and e_mlt == []
+      and u'IF a > 0 THEN b := 1; ELSE b := 2; END_IF' in o_one
       and u'IF a > 0 THEN b := 1; ELSE b := 2; END_IF' not in o_mlt,
       repr((o_one, o_mlt)))
 
@@ -971,6 +997,306 @@ check('st: fix_encoding',
       u'значение' in o_fix
       and u'значение' not in o_raw
       and MOJI in o_raw, repr((o_fix, o_raw)))
+
+# 27.31 align_case_assignments (по ':=' в теле ветвей CASE)
+SRC = (u"CASE a OF\n"
+       u"    0:\n"
+       u"        b := 1;\n"
+       u"        verylongname := 2;\n"
+       u"    1:\n"
+       u"        b := 3;\n"
+       u"END_CASE\n")
+o_al = fmt_set('align_case_assignments', True, SRC)
+o_na = fmt_set('align_case_assignments', False, SRC)
+# колонки ':=': серия в ветви 0 выравнивается (21, 21), одиночное
+# присваивание ветви 1 не затрагивается (10); без настройки — (10, 21, 10)
+c_al = [l.index(u':=') for l in o_al.split('\n') if u':=' in l]
+c_na = [l.index(u':=') for l in o_na.split('\n') if u':=' in l]
+check('st: align_case_assignments',
+      o_al != o_na and c_al == [21, 21, 10] and c_na == [10, 21, 10],
+      repr((o_al, o_na)))
+# идемпотентность: повторный прогон с той же настройкой не меняет текст
+s_al = stfmt.STSettings()
+s_al.align_case_assignments = True
+o_al2, _e = stfmt.format_text(o_al, settings=s_al)
+check('st: align_case_assignments idempotent', o_al2 == o_al,
+      repr((o_al, o_al2)))
+
+# 27.32 keep_breaks подавляет настройки раскладки строк: метка всегда
+# на своей строке (даже при выключенном «с новой строки»), авторская
+# раскладка тела сохраняется; склейки single_stmt/single_line_if не
+# ломают авторские переносы
+# X-off («операторы в строку с меткой») при keep_breaks не действует:
+# метка остаётся на своей строке, тело — как у автора
+KB_XOFF = u"CASE a OF\n    1: y := 1; z := 2;\nEND_CASE\n"
+s1 = stfmt.STSettings()
+s1.keep_breaks = True
+s1.stmt_newline_after_label = False
+out51, e51 = stfmt.format_text(KB_XOFF, settings=s1)
+check('27.32 keep+X-off: label stays on its own line',
+      e51 == [] and u'    1:' in out51.split('\n')
+      and u'    1: y := 1; z := 2;' not in out51, repr(out51))
+check('27.32 keep+X-off: author body layout kept',
+      u'        y := 1; z := 2;' in out51, repr(out51))
+# без keep_breaks X-off действует: тело склеивается в строку с меткой
+s2 = stfmt.STSettings()
+s2.keep_breaks = False
+s2.stmt_newline_after_label = False
+out52, e52 = stfmt.format_text(KB_XOFF, settings=s2)
+check('27.32 nokeep+X-off: body joined onto label line',
+      e52 == [] and u'    1: y := 1; z := 2;' in out52, repr(out52))
+# keep_breaks подавляет single_stmt: авторский перенос одиночного
+# оператора с метки не склеивается
+KB_SSO = u"CASE a OF\n    1:\n        y := 1;\nEND_CASE\n"
+s3 = stfmt.STSettings()
+s3.keep_breaks = True
+s3.single_stmt_on_label_line = True
+out53, e53 = stfmt.format_text(KB_SSO, settings=s3)
+check('27.32 keep+single_stmt: author newline after label kept',
+      e53 == [] and u'    1: y := 1;' not in out53
+      and u'    1:' in out53.split('\n'), repr(out53))
+s4 = stfmt.STSettings()
+s4.keep_breaks = False
+s4.single_stmt_on_label_line = True
+out54, e54 = stfmt.format_text(KB_SSO, settings=s4)
+check('27.32 nokeep+single_stmt: single stmt joined to label',
+      e54 == [] and u'    1: y := 1;' in out54, repr(out54))
+# keep_breaks подавляет single_line_if: авторский многострочный IF не
+# склеивается в одну строку
+KB_SLI = u"IF x THEN\n    y := 1;\nEND_IF\n"
+s5 = stfmt.STSettings()
+s5.keep_breaks = True
+s5.single_line_if = True
+out55, e55 = stfmt.format_text(KB_SLI, settings=s5)
+check('27.32 keep+single_line_if: author IF stays multi-line',
+      e55 == []
+      and u'IF x THEN y := 1; END_IF' not in out55, repr(out55))
+
+# 27.33 blank_around_case_labels: пустые ВОКРУГ меток CASE — перед
+# первой меткой, между метками, после последней ветви (перед END_CASE);
+# лимитом пустых не трогается
+BLK_SRC = (u"CASE a OF\n"
+           u"    1:\n"
+           u"        y := 1;\n"
+           u"    2:\n"
+           u"        y := 2;\n"
+           u"END_CASE\n")
+o_b1 = fmt_set('blank_around_case_labels', True, BLK_SRC)
+o_b0 = fmt_set('blank_around_case_labels', False, BLK_SRC)
+lb1 = o_b1.split('\n')
+lb0 = o_b0.split('\n')
+i2 = [i for i, l in enumerate(lb1) if l.strip() == u'2:'][0]
+i1 = [i for i, l in enumerate(lb1) if l.strip() == u'1:'][0]
+ie = [i for i, l in enumerate(lb1) if l.strip() == u'END_CASE'][0]
+j2 = [i for i, l in enumerate(lb0) if l.strip() == u'2:'][0]
+check('27.33 on: blank before FIRST label, between labels, before END_CASE',
+      lb1[i1 - 1] == u'' and lb1[i2 - 1] == u'' and lb1[ie - 1] == u''
+      and lb1[i1 - 2].strip() == u'CASE a OF', repr(o_b1))
+check('27.33 off: no blanks around labels',
+      lb0[j2 - 1].strip() == u'y := 1;', repr(o_b0))
+# идемпотентность: авторская пустая между метками не сохраняется
+# (как и раньше), вставленная настройкой — остаётся одна
+s_b = stfmt.STSettings()
+s_b.blank_around_case_labels = True
+o_b2, _e = stfmt.format_text(o_b1, settings=s_b)
+check('27.33 idempotent', o_b2 == o_b1, repr((o_b1, o_b2)))
+# лимит «пустых подряд» не убирает вставленную (keep_breaks вкл, max=0)
+s_b0 = stfmt.STSettings()
+s_b0.blank_around_case_labels = True
+s_b0.max_blank_lines = 0
+o_b3, _e = stfmt.format_text(BLK_SRC, settings=s_b0)
+lb3 = o_b3.split('\n')
+i2b = [i for i, l in enumerate(lb3) if l.strip() == u'2:'][0]
+check('27.33 on+max0: forced blank survives the limit',
+      lb3[i2b - 1] == u'', repr(o_b3))
+
+# 27.34 align_case_label_stmt: операторы одиночных ветвей — в столбик
+# после самой длинной метки; многострочные ветви не затрагиваются
+LAL_SRC = (u"CASE cmd OF\n"
+           u"    short: y := 1;\n"
+           u"    verylonglabel: y := 2;\n"
+           u"    mid: y := 3;\n"
+           u"    multi:\n"
+           u"        y := 4;\n"
+           u"        z := 5;\n"
+           u"END_CASE\n")
+# одиночные ветви в одну строку с меткой сохраняются при keep_breaks
+# только с single_stmt_on_label_line=True — ставим его в обоих прогонах
+s_lx = stfmt.STSettings()
+s_lx.align_case_label_stmt = True
+s_lx.single_stmt_on_label_line = True
+o_l1, e_l1 = stfmt.format_text(LAL_SRC, settings=s_lx)
+s_ly = stfmt.STSettings()
+s_ly.single_stmt_on_label_line = True
+o_l0, e_l0 = stfmt.format_text(LAL_SRC, settings=s_ly)
+assert e_l1 == [] and e_l0 == []
+ll1 = o_l1.split('\n')
+c1 = [l.index(u'y := ') for l in ll1
+      if l.strip().startswith((u'short:', u'verylonglabel:', u'mid:'))]
+check('27.34 single branches aligned after longest label',
+      c1 == [19, 19, 19], repr(o_l1))
+check('27.34 multiline branch untouched',
+      u'        y := 4;' in ll1 and u'        z := 5;' in ll1,
+      repr(o_l1))
+check('27.34 off: no alignment', o_l0 != o_l1, repr((o_l0, o_l1)))
+s_l = stfmt.STSettings()
+s_l.align_case_label_stmt = True
+s_l.single_stmt_on_label_line = True
+o_l2, _e = stfmt.format_text(o_l1, settings=s_l)
+check('27.34 idempotent', o_l2 == o_l1, repr((o_l1, o_l2)))
+
+# 27.35 max_blank_lines работает только при keep_breaks: без него
+# авторские пустые не сохраняются вовсе (лимит не нужен)
+BL3_SRC = u"x := 1;\n\n\n\ny := 2;\n"
+s_k1 = stfmt.STSettings()   # keep_breaks=True, max_blank_lines=1 (дефолты)
+o_k1, e_k1 = stfmt.format_text(BL3_SRC, settings=s_k1)
+check('27.35 keep+max1: run collapsed to 1',
+      e_k1 == [] and o_k1 == u'x := 1;\n\ny := 2;', repr(o_k1))
+s_k2 = stfmt.STSettings()
+s_k2.keep_breaks = False
+s_k2.max_blank_lines = 5    # без keep_breaks лимит не действует — и пустых
+o_k2, e_k2 = stfmt.format_text(BL3_SRC, settings=s_k2)
+check('27.35 nokeep: author blanks dropped regardless of max',
+      e_k2 == [] and o_k2 == u'x := 1;\ny := 2;', repr(o_k2))
+
+# 27.36 {attribute ...} — атрибуты объекта CODESYS: блок передаётся
+# без изменений, остальное форматируется, ошибок разбора нет
+ATTR_SRC = (u"{attribute 'pack_mode' := '0'}\n"
+            u"FUNCTION_BLOCK FB_Attr\n"
+            u"VAR\n"
+            u"    \t bFlag  : BOOL;\n"
+            u"    iCount : INT := 3;\n"
+            u"END_VAR\n"
+            u"END_FUNCTION_BLOCK\n")
+o_a1, e_a1 = stfmt.format_text(ATTR_SRC)
+check('27.36 attribute: no parse errors', e_a1 == [], repr((e_a1, o_a1)))
+check('27.36 attribute: block intact, first line',
+      o_a1.split('\n')[0] == u"{attribute 'pack_mode' := '0'}",
+      repr(o_a1))
+check('27.36 attribute: rest formatted',
+      (u'    bFlag  : BOOL;' in o_a1 or u'    bFlag : BOOL;' in o_a1)
+      and u'\t' not in o_a1, repr(o_a1))
+# идемпотентность
+o_a2, _e = stfmt.format_text(o_a1)
+check('27.36 idempotent', o_a2 == o_a1, repr((o_a1, o_a2)))
+# блок со строкой, содержащей ' внутри, и кириллицей
+ATTR2_SRC = (u"{attribute 'note' := 'значение'}\n"
+             u"FUNCTION_BLOCK FB_A2\n"
+             u"VAR\n"
+             u"    x : INT;\n"
+             u"END_VAR\n"
+             u"END_FUNCTION_BLOCK\n")
+o_a3, e_a3 = stfmt.format_text(ATTR2_SRC)
+check('27.36 attribute with cyrillic value: intact, no errors',
+      e_a3 == [] and o_a3.split('\n')[0] == u"{attribute 'note' := 'значение'}",
+      repr((e_a3, o_a3)))
+
+# 27.37 stmts_one_per_line: каждый оператор на своей строке (при
+# keep_breaks off). Вкл (по умолчанию): операторы из одной строки — на
+# отдельных. Выкл: остаются в одной строке, пока влезает в лимит.
+SOP_SRC = u"a := 1; b := 2; c := 3;\n"
+s37 = stfmt.STSettings()
+s37.keep_breaks = False
+out37a, e37a = stfmt.format_text(SOP_SRC, settings=s37)
+check('27.37 on (default): one statement per line',
+      e37a == [] and out37a.split('\n') == [u'a := 1;', u'b := 2;',
+                                            u'c := 3;'],
+      repr(out37a))
+s37b = stfmt.STSettings()
+s37b.keep_breaks = False
+s37b.stmts_one_per_line = False
+out37b, e37b = stfmt.format_text(SOP_SRC, settings=s37b)
+check('27.37 off: statements stay on one line (fits limit)',
+      e37b == [] and out37b.strip() == u'a := 1; b := 2; c := 3;',
+      repr(out37b))
+
+# 27.38 операторы в теле IF ВНУТРИ ветви CASE: 'каждый оператор на
+# своей строке' работает и внутри вложенных блоков (не только у прямого
+# оператора ветви)
+IFIN_CASE = (u"CASE x OF\n"
+             u"    1:\n"
+             u"        IF x > 0 THEN\n"
+             u"            a := 1; b := 2; c := 3;\n"
+             u"        END_IF\n"
+             u"END_CASE\n")
+s38 = stfmt.STSettings()
+s38.keep_breaks = False
+out38, e38 = stfmt.format_text(IFIN_CASE, settings=s38)
+check('27.38 semicolons break inside IF body of a CASE branch',
+      e38 == []
+      and u'            a := 1;' in out38.split('\n')
+      and u'            b := 2;' in out38.split('\n')
+      and u'            c := 3;' in out38.split('\n')
+      and u'a := 1; b := 2;' not in out38, repr(out38))
+# прямой одиночный оператор ветви всё так же приклеивается к метке
+# (single_stmt_on_label_line)
+LBL1 = (u"CASE x OF\n"
+        u"    1:\n"
+        u"        y := 1;\n"
+        u"END_CASE\n")
+s38b = stfmt.STSettings()
+s38b.keep_breaks = False
+s38b.single_stmt_on_label_line = True
+out38b, e38b = stfmt.format_text(LBL1, settings=s38b)
+check('27.38 direct single stmt still joined to label',
+      e38b == [] and u'    1: y := 1;' in out38b, repr(out38b))
+
+# 27.39 break_at_stmt_boundary: длинную строку разбивать в первую
+# очередь на ГРАНИЦЕ операторов: завершённый оператор уносит на свою
+# строку, следующий начинает с ОБЫЧНОГО отступа (без доп. уровня);
+# без флага — перенос посередине (старое поведение). stmts_one_per_line
+# выключен, чтобы операторы вообще лежали в одной строке.
+BSB = u"a := 1; b := x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8;\n"
+s39a = stfmt.STSettings()
+s39a.keep_breaks = False
+s39a.max_line_length = 40
+s39a.stmts_one_per_line = False
+s39a.break_at_stmt_boundary = True
+out39a, e39a = stfmt.format_text(BSB, settings=s39a)
+check('27.39 on: completed statement moves to its own line, next at '
+      'base indent',
+      e39a == []
+      and out39a.split('\n')[0].strip() == u'a := 1;'
+      and out39a.split('\n')[1].startswith(u'b := '),
+      repr(out39a))
+s39b = stfmt.STSettings()
+s39b.keep_breaks = False
+s39b.max_line_length = 40
+s39b.stmts_one_per_line = False
+out39b, e39b = stfmt.format_text(BSB, settings=s39b)
+check('27.39 off: mid-statement wrap (both stmts on first line)',
+      e39b == []
+      and u'a := 1;' in out39b.split('\n')[0]
+      and u'b :=' in out39b.split('\n')[0],
+      repr(out39b))
+
+# 27.40 align_assignments: ':' внутри строкового литерала не обрывает
+# серию присваиваний
+ALN_STR = (u"action_state := 0;\n"
+           u"test_state := 1;\n"
+           u"string_error := concat('ошибка: код', x);\n")
+s40 = stfmt.STSettings()
+s40.keep_breaks = False
+s40.align_assignments = True
+out40, e40 = stfmt.format_text(ALN_STR, settings=s40)
+ln40 = out40.split('\n')
+pos = [l.find(u':=') for l in ln40]
+check('27.40 colon in string literal does not break the alignment run',
+      e40 == [] and pos[0] == pos[1] == pos[2], repr(out40))
+
+# 27.41 blank_around_case_labels + ELSE: пустая после тела ELSE тоже
+AROUND_ELSE = (u"CASE x OF\n"
+               u"    1:\n"
+               u"        y := 1;\n"
+               u"    ELSE\n"
+               u"        y := 2;\n"
+               u"END_CASE\n")
+o_ae = fmt_set('blank_around_case_labels', True, AROUND_ELSE)
+lae = o_ae.split('\n')
+iae = [i for i, l in enumerate(lae) if l.strip() == u'END_CASE'][0]
+check('27.41 blank after ELSE body (before END_CASE)',
+      lae[iae - 1] == u'' and lae[iae - 2].strip() == u'y := 2;',
+      repr(o_ae))
 
 print()
 if failures:

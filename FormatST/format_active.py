@@ -5,11 +5,11 @@
 # ЧТО ДЕЛАЕТ
 #   Показывает диалог со списком всех текстовых объектов проекта (POU, ФБ,
 #   методы, экшены, GVL, DUT... — всё, у чего есть текстовые секции).
-#   - выбор объекта + «Форматировать» -> форматируется выбранный объект
-#     (окно НЕ закрывается — можно форматировать несколько объектов за
-#     один запуск; отчёт — в поле «Журнал» окна и в Сообщениях);
+#   - выбор объекта + «Форматировать» -> окно закрывается и сразу
+#     форматируется выбранный объект (пока окно открыто, API CODESYS не
+#     отвечает; отчёт — в Сообщениях и в лог-файле);
 #   - пункт «<весь проект>» -> рекурсивно форматируются ВСЕ текстовые объекты;
-#   - «Закрыть» / Esc / закрытие окна — выход.
+#   - «Закрыть» / Esc / закрытие окна — выход без форматирования.
 #   - окно можно растянуть за угол (Sizable); «Настройки…» — в верхнем
 #     меню; внизу — «Директория сохранений» и «Директория скрипта».
 #
@@ -98,7 +98,7 @@
 #   430–486    API CODESYS: iter_textual_objects, obj_path
 #   487–1058   диалог выбора ask_pou_name: список, категория, поиск, меню,
 #                журнал, кнопки (отдельный STA-поток)
-#   1059–1145  сессия: _pump_session, _do_format_request, _note_formatted,
+#   1059–1116  сессия: _pump_session, _do_format_request, _note_formatted,
 #                _print_formatted_list
 #   1146–1292  резервная копия исходного текста и восстановление:
 #                _backup_file_path, _backup_append, _parse_backup_file,
@@ -122,7 +122,7 @@ import traceback
 # --- НАСТРОЙКИ --------------------------------------------------------------
 
 # Версия скрипта (показывается в заголовке окна); ведётся в История_версий.md
-VERSION = u"1.13.1"
+VERSION = u"1.16.0"
 
 # Скриншот главного окна для README: если перед вызовом ask_pou_name
 # сюда установлен путь к PNG (внешним скриптом), окно рендерится в файл
@@ -504,19 +504,28 @@ def ask_pou_name(project, entries):
       - ComboBox категорий: Все / POU / Только объявления;
       - поле поиска: живой фильтр по подстроке имени или пути;
       - основной список: «имя   [путь/в/дереве]» — по пути видно, где объект;
-      - поле «Журнал»: отчёт каждого запуска «Форматировать» (общий,
-        не чистится; пишется в него из основного потока);
-      - кнопка «Форматировать» (Enter) НЕ закрывает окно: можно
-        форматировать несколько объектов (или «<весь проект>») за
-        одну сессию;
-      - «Закрыть»/Esc/X — выход из сессии (окно закрывается).
+      - поле «Журнал»: строки, которые main() печатает, пока окно открыто;
+      - кнопка «Форматировать» (Enter): ставит запрос на прогон; окно
+        остаётся ОТКРЫТЫМ, прогон стартует сразу, его делает основной
+        поток (_pump_session); на время прогона кнопка заблокирована,
+        прогресс — в «Журнале»;
+      - «Закрыть»/Esc/X — выход из сессии (если прогон в работе — сначала
+        дождётся его завершения, окно закроется в любом случае).
 
-    Механика: окно живёт в ОТДЕЛЬНОМ STA-потоке (WinForms ShowDialog из
-    MTA не работает). Форматирование делает ОСНОВНОЙ поток
-    (_pump_session). Связь потоков — словарь session (общее состояние
-    под Monitor) + ManualResetEvent. Всё тело диалогового потока
-    обёрнуто в try/except — необработанное исключение в потоке .NET
-    убивает процесс CODESYS целиком.
+    Механика: окно живёт в ОТДЕЛЬНОМ STA-потоке (WinForms из MTA не
+    работает) и является НЕМОДАЛЬНЫМ: Show() + цикл сообщений
+    (Application.DoEvents) на диалоговом потоке. Модальное ShowDialog()
+    без владельца блокировало активное окно IDE, и синхронные API-вызовы
+    CODESYS ждали разблокировки (пока окно не закроют) — поэтому с v1.15.0
+    окно немодальное, IDE не блокируется, API отвечает и прогон идёт с
+    открытым окном. Форматирование делает ТОЛЬКО ОСНОВНОЙ поток
+    (_pump_session): прогон отдельным рабочим потоком (v1.12.0–v1.13.1)
+    зависал навсегда, а при закрытии окна CODESYS ждал рабочий поток и
+    вешался намертво. Связь
+    потоков — словарь session (общее состояние под Monitor) +
+    ManualResetEvent. Всё тело диалогового потока обёрнуто в try/except
+    — необработанное исключение в потоке .NET убивает процесс CODESYS
+    целиком.
 
     Возвращает:
       (u"__RESTORE__", путь) — выбран файл резервной копии (восстановление
@@ -539,7 +548,8 @@ def ask_pou_name(project, entries):
                                           AnchorStyles, Timer, MenuStrip,
                                           ToolStripMenuItem,
                                           MessageBox, MessageBoxButtons,
-                                          MessageBoxIcon, OpenFileDialog)
+                                          MessageBoxIcon, OpenFileDialog,
+                                          Application)
         # System.Drawing (Size, Font) — отдельная сборка: в IronPython
         # без AddReference импортировать её нельзя («No module named
         # Drawing»). Без неё окно всё равно должно открываться —
@@ -758,8 +768,11 @@ def ask_pou_name(project, entries):
                 logbox.SetBounds(10, 244, _cl_w - 20, _log_h)
                 logbox.Anchor = (AnchorStyles.Top | AnchorStyles.Bottom
                                  | AnchorStyles.Left | AnchorStyles.Right)
-                if _DFont is not None:
-                    logbox.Font = _DFont(u"Consolas", 8.5)
+                # моноширинный шрифт: Hack -> Consolas -> Courier New
+                # -> GenericMonospace (такой же, как в окне настроек)
+                _mfont = _sd.mono_font(8.5) if _DFont is not None else None
+                if _mfont is not None:
+                    logbox.Font = _mfont
 
                 # Нижняя панель (Anchor Bottom — прижата к нижней границе
                 # окна и двигается вместе с ней):
@@ -771,6 +784,14 @@ def ask_pou_name(project, entries):
                 cancel = Button(Text=u"Закрыть", DialogResult=DialogResult.Cancel)
                 cancel.SetBounds(_cl_w - 98, _bot_y, 90, 28)
                 cancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Right
+
+                # «Закрыть» (кнопка): в НЕМОДАЛЬНОМ окне
+                # Button.DialogResult сам по себе ничего не закрывает
+                # (работал только при ShowDialog), поэтому явный
+                # обработчик; Esc работает и без него (form.CancelButton).
+                def _on_close(sender, e):
+                    form.Close()
+                cancel.Click += _on_close
 
                 # «Директория сохранений»: каталог, где лежат format_st.cfg,
                 # резервные копии _preformat_*.st и лог (каталог настроек).
@@ -857,9 +878,11 @@ def ask_pou_name(project, entries):
 
                 item_settings.Click += _on_settings
 
-                # «Форматировать» НЕ закрывает окно: прогон делает отдельный
-                # рабочий поток — сразу по нажатию (см. _start_format_worker),
-                # отчёт — в «Журнале». Предупреждение об изменении исходного
+                # «Форматировать»: ставит запрос на прогон; прогон делает
+                # основной поток (_pump_session) СРАЗУ, окно НЕ закрывается
+                # (немодальное — IDE не блокируется, API CODESYS отвечает).
+                # На время прогона кнопка заблокирована, прогресс виден в
+                # «Журнале» окна. Предупреждение об изменении исходного
                 # форматирования — один раз за сессию (резервная копия
                 # _preformat_*.st пишется автоматически до каждой замены).
                 def _on_format(sender, e):
@@ -890,18 +913,20 @@ def ask_pou_name(project, entries):
                             if answer != DialogResult.Yes:
                                 return
                             session[u"confirm_first"] = False
+                        name = u"" if item == ALL_ITEM \
+                            else name_from_item(item)
+                        _echo(u"Форматирование: %s — прогон начат, "
+                              u"окно остаётся открытым."
+                              % (name or u"<весь проект>"))
                         thr.Monitor.Enter(lock_token)
                         try:
                             session[u"state"] = u"formatting"
-                            session[u"done"] = False
+                            session[u"request"] = name
                         finally:
                             thr.Monitor.Exit(lock_token)
+                        req_evt.Set()
                         btn_format.Enabled = False
-                        btn_format.Text = u"Форматирование…"
-                        _start_format_worker(project, entries,
-                                              u"" if item == ALL_ITEM
-                                              else name_from_item(item),
-                                              session, lock_token, req_evt)
+                        btn_format.Text = u"Форматируется…"
                     except Exception:
                         traceback.print_exc()
                 btn_format.Click += _on_format
@@ -997,38 +1022,73 @@ def ask_pou_name(project, entries):
                         thr.Monitor.Exit(lock_token)
                     return
 
+                # Состояние диалога — снапшот на FormClosing (form
+                # DISPOSE-ится в Close(), читать контролы после закрытия
+                # нельзя).
+                _snap = {}
+
+                def _on_form_closing(sender, e):
+                    try:
+                        _sel = u""
+                        if display.SelectedItem is not None:
+                            item = unicode(display.SelectedItem)
+                            if item == ALL_ITEM:
+                                _sel = ALL_ITEM
+                            elif not item.startswith(u"(ничего не найдено"):
+                                _sel = name_from_item(item)
+                        # история поиска: текущий запрос — наверх, без дублей
+                        _cur = unicode(search.Text).strip()
+                        _nh = [_cur] if _cur else []
+                        for _q in _search_hist:
+                            if _q.lower() != _cur.lower() and _q not in _nh:
+                                _nh.append(_q)
+                        _snap["category"] = cat.SelectedIndex
+                        _snap["search_case"] = chk_case.Checked
+                        _snap["search_hist"] = _nh[:10]
+                        _snap["selected"] = _sel
+                        _snap["left"] = form.Left
+                        _snap["top"] = form.Top
+                        _snap["width"] = form.Width
+                        _snap["height"] = form.Height
+                    except Exception:
+                        pass
+                form.FormClosing += _on_form_closing
+
                 _timer.Start()
                 form.Activate()
-                form.ShowDialog()
-                # --- состояние диалога в cfg (при любом выходе) ---
-                try:
-                    _sel = u""
-                    if display.SelectedItem is not None:
-                        item = unicode(display.SelectedItem)
-                        if item == ALL_ITEM:
-                            _sel = ALL_ITEM
-                        elif not item.startswith(u"(ничего не найдено"):
-                            _sel = name_from_item(item)
-                    # история поиска: текущий запрос — наверх, без дублей
-                    _cur = unicode(search.Text).strip()
-                    _nh = [_cur] if _cur else []
-                    for _q in _search_hist:
-                        if _q.lower() != _cur.lower() and _q not in _nh:
-                            _nh.append(_q)
-                    _nh = _nh[:10]
-                    save_config({
-                        u"engine": CFG.get(u"engine", {}),
-                        u"dialog": {
-                            u"category": cat.SelectedIndex,
-                            u"search_case": chk_case.Checked,
-                            u"search_hist": _nh,
-                            u"selected": _sel,
-                            u"left": form.Left, u"top": form.Top,
-                            u"width": form.Width, u"height": form.Height,
-                        },
-                    })
-                except Exception:
-                    pass
+                # Окно НЕМОДАЛЬНОЕ: Show + цикл сообщений на диалоговом
+                # потоке. IDE не блокируется (модальный ShowDialog без
+                # владельца блокировал активное окно IDE, и синхронные
+                # API-вызовы CODESYS ждали его разблокировки — см.
+                # docstring ask_pou_name), поэтому прогон «Форматировать»
+                # идёт с ОТКРЫТЫМ окном: его делает основной поток
+                # (_pump_session), а это окно живёт и показывает журнал.
+                form.Show()
+                # Цикл сообщений. ОЖИДАНИЕ — НЕ Thread.Sleep: на STA-потоке
+                # .NET/IronPython ругается RuntimeWarning («doesn't pump
+                # messages»), ManualResetEvent.WaitOne делает то же самое
+                # без предупреждения (проверено тестом в IronPython).
+                _idle_evt = thr.ManualResetEvent(False)
+                while not form.IsDisposed:
+                    Application.DoEvents()
+                    _idle_evt.WaitOne(100)
+                # --- состояние диалога в cfg (из снапшота FormClosing) ---
+                if _snap:
+                    try:
+                        save_config({
+                            u"engine": CFG.get(u"engine", {}),
+                            u"dialog": {
+                                u"category": _snap["category"],
+                                u"search_case": _snap["search_case"],
+                                u"search_hist": _snap["search_hist"],
+                                u"selected": _snap["selected"],
+                                u"left": _snap["left"], u"top": _snap["top"],
+                                u"width": _snap["width"],
+                                u"height": _snap["height"],
+                            },
+                        })
+                    except Exception:
+                        pass
                 # сигнал основному потоку: окно закрыто, можно завершать
                 thr.Monitor.Enter(lock_token)
                 try:
@@ -1077,11 +1137,12 @@ def ask_pou_name(project, entries):
 def _pump_session(project, entries, session, req_evt):
     """Основной поток: цикл сессии, пока окно открыто.
 
-    Прогины «Форматировать» делает рабочий поток (_start_format_worker);
-    этот поток — запасной путь: если API из рабочего потока недоступен,
-    рабочий поток кладёт запрос в session["request"], и прогон выполняется
-    здесь. Ждёт по событию req_evt (тайм-аут 200 мс — чтобы успеть увидеть
-    закрытие окна). Завершается, когда окно закрыто.
+    Прогины «Форматировать» делает ТОЛЬКО этот поток: запрос из окна
+    (session["request"]) выполняется здесь СРАЗУ — окно немодальное
+    (Show + pump), IDE не блокируется, и API CODESYS отвечает даже с
+    открытым окном (см. «Механика» в docstring ask_pou_name). Ждёт по
+    событию req_evt (тайм-аут 200 мс — чтобы успеть увидеть закрытие
+    окна); выход из цикла — только по закрытию окна.
     """
     monitor = session[u"monitor"]
     while True:
@@ -1111,9 +1172,9 @@ def _do_format_request(project, entries, name):
     """Один прогон форматирования по запросу из окна.
 
     name == u"" — «<весь проект>». Все строки идут через _echo — они
-    попадают и в Messages/лог-файл, и в поле «Журнал» окна.
-    Запускается из рабочего потока (_start_format_worker); при сбое
-    рабочего потока дублируется основным (_pump_session).
+    попадают и в Messages/лог-файл, и (пока окно открыто) в поле
+    «Журнал» окна. Выполняется в основном потоке (_pump_session)
+    с открытым окном.
     """
     _echo(u"Исправление ошибок кодировки: %s" %
           (u"включено" if SETTINGS.fix_encoding else u"выключено"))
@@ -1135,42 +1196,6 @@ def _do_format_request(project, entries, name):
                 break
         format_one(project, name)
         _echo(u"--- Готово ---")
-
-
-def _start_format_worker(project, entries, name, session, lock_token, req_evt):
-    """Запускает прогон отдельным рабочим потоком — сразу по нажатию
-    кнопки «Форматировать», окно остаётся открытым и отзывчивым.
-
-    Почему не основной поток: пока диалог открыт, API-вызовы CODESYS из
-    основного потока (он ждёт в WaitOne без цикла сообщений) выполняются
-    только после закрытия окна — прогон «начинался» после выхода. Рабочий
-    поток блокирует ни окно, ни основной поток. Если API из рабочего
-    потока недоступен (исключение) — запрос уходит основному потоку
-    (запасной путь _pump_session): прогон выполнится после закрытия окна.
-    """
-    import System.Threading as _thr
-
-    def _work():
-        try:
-            _do_format_request(project, entries, name)
-        except Exception as ex:
-            _echo(u"Ошибка в рабочем потоке: %s: %s"
-                  % (type(ex).__name__, ex))
-            # запасной путь: основной поток догонит прогон после закрытия
-            _thr.Monitor.Enter(lock_token)
-            try:
-                session[u"request"] = name
-            finally:
-                _thr.Monitor.Exit(lock_token)
-            req_evt.Set()
-        finally:
-            _thr.Monitor.Enter(lock_token)
-            try:
-                session[u"done"] = True
-            finally:
-                _thr.Monitor.Exit(lock_token)
-    w = _thr.Thread(_thr.ThreadStart(_work))
-    w.Start()
 
 
 # --- ФОРМАТИРОВАНИЕ И ТРАССИРОВКА ------------------------------------------
@@ -1543,9 +1568,8 @@ def main():
     if name == u"__RESTORE__":
         restore_from_backup(project, res[1])
         return
-    # Форматирование уже выполнено в ходе сессии (окно оставалось открытым,
-    # можно было форматировать несколько объектов); отчёт — в «Журнале»
-    # окна, в Messages и в лог-файле.
+    # Форматирование уже выполнено в ходе сессии (прогон стартовал сразу
+    # после закрытия окна); отчёт — в Messages и в лог-файле.
     _echo(u"Сессия завершена.")
 
 

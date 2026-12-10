@@ -39,7 +39,7 @@ try:
 except NameError:
     unicode = str  # CPython 3 (самопроверка вне CODESYS)
 
-VERSION = u"1.13.0"
+VERSION = u"1.13.1"
 CONFIG_NAME = u"format_st.cfg"
 
 # каталог этого файла
@@ -678,7 +678,7 @@ def run_dialog(owner=None):
             # настройки, глядя на результат (режим тестирования).
             lbl_src = Label()
             lbl_src.Text = u"Образец кода до автоформатирования:"
-            lbl_src.SetBounds(RX, 244, 300, 18)
+            lbl_src.SetBounds(RX, 14, 300, 18)
 
             def _obj_path(obj):
                 """Путь объекта в дереве проекта: 'Device/App/PLC_PRG'
@@ -822,7 +822,7 @@ def run_dialog(owner=None):
 
             btn_load = Button()
             btn_load.Text = u"Загрузить код модуля…"
-            btn_load.SetBounds(RX + RW - 170, 240, 170, 24)
+            btn_load.SetBounds(RX + RW - 170, 10, 170, 24)
             btn_load.Click += load_module_code
             tips.SetToolTip(btn_load,
                             u"Открыть список модулей открытого проекта и "
@@ -831,17 +831,21 @@ def run_dialog(owner=None):
                             u"умолчанию выбран PLC_PRG, если он есть.")
 
             tb_src, gut_src = make_editor(True)
-            gut_src.SetBounds(RX, 268, 34, 220)
-            tb_src.SetBounds(RX + 34, 268, RW - 34, 220)
+            # правый столбец начинается с верхней границы окна; поля
+            # «образец» и «предпросмотр» — одной высоты, между ними —
+            # строка заголовка предпросмотра; под предпросмотром —
+            # «Нераспарсенный синтаксис» (4 строки, прижато к низу)
+            gut_src.SetBounds(RX, 36, 34, 364)
+            tb_src.SetBounds(RX + 34, 36, RW - 34, 364)
             tb_src.Text = SAMPLE.replace(u"\n", u"\r\n")
             tips.SetToolTip(tb_src, HINTS[u"__src"])
 
             lbl_out = Label()
             lbl_out.Text = u"Предпросмотр:"
-            lbl_out.SetBounds(RX, 496, 300, 18)
+            lbl_out.SetBounds(RX, 408, 300, 18)
             btn_fmt = Button()
             btn_fmt.Text = u"Обновить"
-            btn_fmt.SetBounds(RX + RW - 120, 492, 120, 24)
+            btn_fmt.SetBounds(RX + RW - 120, 404, 120, 24)
             btn_fmt.Click += refresh_manually
             tips.SetToolTip(btn_fmt,
                             u"Переформатировать текущий текст исходного кода "
@@ -852,28 +856,28 @@ def run_dialog(owner=None):
             ck_auto = CheckBox()
             ck_auto.Text = u"Автообновление"
             ck_auto.Checked = True
-            ck_auto.SetBounds(RX + 110, 498, 160, 20)
+            ck_auto.SetBounds(RX + 110, 410, 160, 20)
             tb_out, gut_out = make_editor(True)
             tb_out.ReadOnly = True
             # ReadOnly по умолчанию подставляет серый фон
             # (SystemColors.Control) — явно держим белый, как у исходника
             tb_out.BackColor = Color.White
-            gut_out.SetBounds(RX, 516, 34, 210)
-            tb_out.SetBounds(RX + 34, 516, RW - 34, 210)
+            gut_out.SetBounds(RX, 434, 34, 364)
+            tb_out.SetBounds(RX + 34, 434, RW - 34, 364)
             tips.SetToolTip(tb_out, HINTS[u"__out"])
             # Поле «Нераспарсенный синтаксис»: под предпросмотром в правом
-            # столбце; весь текст виден и его можно скопировать (кнопка
-            # «Скопировать сообщение об ошибке в буфер» в левом углу
-            # нижнего ряда). Росту окна уступает нижняя часть поля
-            # (якоря ниже). Минимум — три строки (52 px).
+            # столбце, фиксированная высота 4 строки, прижато к нижней
+            # границе; весь текст можно скопировать (кнопка «Скопировать
+            # сообщение об ошибке в буфер» в левом углу нижнего ряда).
+            # Росту окна уступает предпросмотр (якоря ниже).
             tb_errs, _ = make_editor(False)
             tb_errs.ReadOnly = True
             tb_errs.BackColor = Color.White  # см. tb_out: ReadOnly = серый
-            tb_errs.SetBounds(RX, 754, RW, max(52, _bot_lim - 754))
+            tb_errs.SetBounds(RX, _bot_lim - 64, RW, 64)
             tb_errs.ForeColor = Color.Firebrick
             lbl_errs = Label()
             lbl_errs.Text = u"Нераспарсенный синтаксис:"
-            lbl_errs.SetBounds(RX, 734, 300, 18)
+            lbl_errs.SetBounds(RX, _bot_lim - 86, 300, 18)
 
             def on_copy_errs(sender, args):
                 try:
@@ -1123,12 +1127,16 @@ def run_dialog(owner=None):
                       btn_copy, btn_load, btn_fmt, ck_auto, ok, cancel):
                 form.Controls.Add(c)
             # при изменении размера окна поля правого столбца растут по
-            # ширине, а «Нераспарсенный синтаксис» ещё и по высоте —
-            # нижняя граница всегда остаётся над кнопками нижнего ряда
+            # ширине; росту по высоте уступает предпросмотр, а
+            # «Нераспарсенный синтаксис» (4 строки) прижат к нижней
+            # границе над кнопками нижнего ряда
             _AR = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             tb_src.Anchor = _AR
-            tb_out.Anchor = _AR
-            tb_errs.Anchor = (_AR | AnchorStyles.Bottom)
+            tb_out.Anchor = _AR | AnchorStyles.Bottom
+            tb_errs.Anchor = (AnchorStyles.Bottom | AnchorStyles.Left
+                              | AnchorStyles.Right)
+            lbl_errs.Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+            ck_auto.Anchor = AnchorStyles.Top | AnchorStyles.Right
             _ATR = AnchorStyles.Top | AnchorStyles.Right
             btn_load.Anchor = _ATR
             btn_fmt.Anchor = _ATR

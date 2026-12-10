@@ -1,6 +1,6 @@
 ﻿# -*- coding: utf-8 -*-
 # =============================================================================
-# settings_dialog.py — окно настроек форматтера FormatST v1.12 (CODESYS).
+# settings_dialog.py — окно настроек форматтера FormatST v1.13 (CODESYS).
 #
 # ЧТО ДЕЛАЕТ
 #   Диалог по образцу окна опций STweep: настройки сгруппированы, справа —
@@ -39,7 +39,7 @@ try:
 except NameError:
     unicode = str  # CPython 3 (самопроверка вне CODESYS)
 
-VERSION = u"1.12.0"
+VERSION = u"1.13.0"
 CONFIG_NAME = u"format_st.cfg"
 
 # каталог этого файла
@@ -73,6 +73,7 @@ SETTING_KEYS = [
     (u"space_before_colon",     u"space_before_colon",     bool, u"пробел перед ':' в объявлениях"),
     (u"space_after_colon",      u"space_after_colon",      bool, u"пробел после ':' в объявлениях"),
     (u"stmt_newline_after_label", u"stmt_newline_after_label", bool, u"оператор ветви CASE — с новой строки после метки"),
+    (u"single_stmt_on_label_line", u"single_stmt_on_label_line", bool, u"одиночный оператор ветви CASE — на строке с меткой"),
     (u"single_line_if",         u"single_line_if",         bool, u"IF с одним оператором в ветви — в одну строку (если влезает)"),
     (u"stack_args_min",         u"stack_args_min",         int,  u"аргументов вызова, начиная с которого их пишут столбиком"),
     (u"align_assignments",      u"align_assignments",      bool, u"выравнивать присваивания по ':='"),
@@ -493,6 +494,7 @@ def run_dialog(owner=None):
             u"space_before_colon": u"Пробел перед ':' в объявлениях: «x : INT».",
             u"space_after_colon": u"Пробел после ':' в объявлениях: «x : INT».",
             u"stmt_newline_after_label": u"После метки ветви CASE оператор печатается с новой строки (иначе — на строке метки: «1: x := 1;»).",
+            u"single_stmt_on_label_line": u"Если после метки CASE идёт ровно один оператор (включая блок IF/CASE/FOR/WHILE/REPEAT) — печатать его на строке с меткой («1: x := 1;»), даже при включённом «Первый оператор после метки CASE — с новой строки». Ветви с несколькими операторами — не затрагиваются.",
             u"stack_args_min": u"Число аргументов функции/ФБ, начиная с которого надо расставлять их в столбик: каждый аргумент — на своей строке, первый — со строки после '('. По умолчанию 200 — фактически никогда.",
             u"align_assignments": u"Выравнивать подряд идущие присваивания в столбик по ':='.",
             u"align_eol_comments": u"Выравнивать хвостовые комментарии '// ...' подряд идущих строк в один столбец.",
@@ -504,11 +506,11 @@ def run_dialog(owner=None):
         }
         HINTS[u"__src"] = u"Образец кода, на котором показывается действие всех настроек."
         HINTS[u"__out"] = u"Живой предпросмотр: результат форматирования образца с текущими настройками. Красный фон — код не разбирается."
-        HINTS[u"__auto"] = (u"Автопревью: любое изменение настройки "
+        HINTS[u"__auto"] = (u"Автообновление: любое изменение настройки "
                             u"автоматически перестраивает предпросмотр. "
                             u"Для большого образца (например, загруженного "
-                            u"PLC_PRG) отключите — тогда перестроение "
-                            u"ручной кнопкой «Форматировать заново».")
+                            u"модуля) отключите — тогда перестроение "
+                            u"ручной кнопкой «Обновить».")
 
         def build():
             s = settings_from_cfg()
@@ -522,11 +524,11 @@ def run_dialog(owner=None):
             form = Form()
             form.Text = (u"Настройки FormatST v%s   [движок: %s]"
                          % (VERSION, getattr(stfmt, u"__file__", u"?")))
-            form.ClientSize = Size(1160, 880)
+            form.ClientSize = Size(1160, 936)
             form.FormBorderStyle = FormBorderStyle.Sizable
             form.StartPosition = FormStartPosition.CenterScreen
             form.TopMost = True
-            form.MinimumSize = Size(1080, 866)
+            form.MinimumSize = Size(1080, 922)
             # Дно окна: нижний ряд кнопок, а над ним — общая нижняя граница
             # полей «Предпросмотр» и «Ошибки». При изменении размера окно
             # двигает эти границы вместе с кнопками (якоря ниже).
@@ -619,10 +621,13 @@ def run_dialog(owner=None):
             # Ширина 566 (а не 560): спинки правого подстолбца
             # (x=300 + 200 + 64 = 564) не должны упираться в правую
             # границу группы, иначе «прилипают» к ней.
+            # Порядок групп сверху вниз: Кодировка, Выравнивание в
+            # столбики, Отступ и пробелы, Пустые строки, Операторы,
+            # Групповые элементы, Преднастройки.
             LX, GW = 10, 566
             # Отступ и пробелы: всё, что связано с отступами и пробелами
             # между токенами
-            g1 = group(u"Отступ и пробелы", LX, 10, GW, 172)
+            g1 = group(u"Отступ и пробелы", LX, 240, GW, 172)
             add_int(g1, u"indent_spaces", u"Отступ, пробелов:", 10, 24, 210, 1, 8)
             add_bool(g1, u"indent_use_tabs", u"Отступ табуляцией", 300, 24, 250)
             add_bool(g1, u"space_after_comma", u"после запятой", 10, 52, 240)
@@ -635,7 +640,7 @@ def run_dialog(owner=None):
 
             # Пустые строки: всё, что добавляет/убирает пустые строки
             # и режет длинные (переносы строк и пустые строки)
-            g2 = group(u"Пустые строки", LX, 192, GW, 172)
+            g2 = group(u"Пустые строки", LX, 418, GW, 172)
             add_int(g2, u"max_line_length", u"Резать строки длиннее:", 10, 24, 210, 0, 400)
             add_bool(g2, u"keep_breaks", u"Сохранять авторские переносы", 300, 24, 250)
             add_int(g2, u"max_blank_lines", u"Пустых строк подряд не более:", 10, 52, 210, 0, 10)
@@ -647,24 +652,25 @@ def run_dialog(owner=None):
             add_int(g2, u"blank_before_comment", u"перед комментарием:", 10, 136, 180, 0, 3)
             add_int(g2, u"blank_after_comment", u"после комментария:", 300, 136, 180, 0, 3)
 
-            g3 = group(u"Операторы", LX, 374, GW, 80)
+            g3 = group(u"Операторы", LX, 596, GW, 108)
             add_bool(g3, u"single_line_if", u"Простой IF — в одну строку", 10, 24, 200)
             add_bool(g3, u"keywords_upper", u"Ключевые слова ВЕРХНИМ регистром", 300, 24, 250)
             add_bool(g3, u"stmt_newline_after_label", u"Первый оператор после метки CASE — с новой строки", 10, 52, 540)
+            add_bool(g3, u"single_stmt_on_label_line", u"Одиночный оператор на одной строке с меткой", 10, 82, 540)
 
-            g4 = group(u"Вызовы и массивы", LX, 464, GW, 80)
-            add_int(g4, u"stack_args_min", u"Аргументы вызова в столбик, если их не менее:", 10, 24, 330, 2, 1000)
+            g4 = group(u"Групповые элементы", LX, 710, GW, 80)
+            add_int(g4, u"stack_args_min", u"Аргументы функции в столбик, если их не менее:", 10, 24, 330, 2, 1000)
             add_int(g4, u"stack_array_min", u"Элементы массива в столбик, если их не менее:", 10, 52, 330, 0, 1000)
 
             RX, RW = 584, 560
-            g5 = group(u"Выравнивание в столбики", RX, 10, RW, 140)
+            g5 = group(u"Выравнивание в столбики", LX, 94, GW, 140)
             add_bool(g5, u"align_assignments", u"Выравнивание по ':='", 10, 26, 250)
             add_bool(g5, u"align_eol_comments", u"Хвостовые комментарии //", 280, 26, 250)
             add_bool(g5, u"align_var_declarations", u"Выравнивание по ':' (объявлению) в VAR-блоках", 10, 54, 520)
             add_bool(g5, u"align_var_assignments", u"Выравнивание по ':=' в VAR-блоках", 10, 82, 520)
             add_bool(g5, u"align_invocation_params", u"Параметры вызова по '('", 280, 54, 260)
 
-            g6 = group(u"Кодировка", RX, 158, RW, 78)
+            g6 = group(u"Кодировка", LX, 10, GW, 78)
             add_bool(g6, u"fix_encoding", u"Исправлять кракозябры в комментариях (cp1251)", 10, 28, 510)
 
             # --- предпросмотр ---
@@ -825,50 +831,49 @@ def run_dialog(owner=None):
                             u"умолчанию выбран PLC_PRG, если он есть.")
 
             tb_src, gut_src = make_editor(True)
-            gut_src.SetBounds(RX, 268, 34, 250)
-            tb_src.SetBounds(RX + 34, 268, RW - 34, 250)
+            gut_src.SetBounds(RX, 268, 34, 220)
+            tb_src.SetBounds(RX + 34, 268, RW - 34, 220)
             tb_src.Text = SAMPLE.replace(u"\n", u"\r\n")
             tips.SetToolTip(tb_src, HINTS[u"__src"])
 
             lbl_out = Label()
             lbl_out.Text = u"Предпросмотр:"
-            lbl_out.SetBounds(RX, 526, 300, 18)
+            lbl_out.SetBounds(RX, 496, 300, 18)
             btn_fmt = Button()
-            btn_fmt.Text = u"Форматировать заново"
-            btn_fmt.SetBounds(RX + RW - 200, 522, 200, 24)
+            btn_fmt.Text = u"Обновить"
+            btn_fmt.SetBounds(RX + RW - 120, 492, 120, 24)
             btn_fmt.Click += refresh_manually
             tips.SetToolTip(btn_fmt,
                             u"Переформатировать текущий текст исходного кода "
                             u"с настройками (после правки кода вручную).")
-            # «Автопревью»: переключение перестроения предпросмотра при
+            # «Автообновление»: переключение перестроения предпросмотра при
             # каждом изменении настройки (по умолчанию вкл; для большого
             # образца вызывает торможение — тогда кнопкой вручную)
             ck_auto = CheckBox()
-            ck_auto.Text = u"Автопревью"
+            ck_auto.Text = u"Автообновление"
             ck_auto.Checked = True
-            ck_auto.SetBounds(RX + 110, 528, 150, 20)
+            ck_auto.SetBounds(RX + 110, 498, 160, 20)
             tb_out, gut_out = make_editor(True)
             tb_out.ReadOnly = True
             # ReadOnly по умолчанию подставляет серый фон
             # (SystemColors.Control) — явно держим белый, как у исходника
             tb_out.BackColor = Color.White
-            gut_out.SetBounds(RX, 548, 34, _bot_lim - 548)
-            tb_out.SetBounds(RX + 34, 548, RW - 34, _bot_lim - 548)
+            gut_out.SetBounds(RX, 516, 34, 210)
+            tb_out.SetBounds(RX + 34, 516, RW - 34, 210)
             tips.SetToolTip(tb_out, HINTS[u"__out"])
-            # Поле «Места, которые парсер не смог разобрать»: слева от
-            # предпросмотра, после пресетов; весь
-            # текст виден и его можно скопировать (кнопка в левом углу
-            # нижнего ряда). Нижняя граница совпадает с нижней границей
-            # предпросмотра и движется с окном (якоря ниже).
-            # Минимум — три строки (52 px).
+            # Поле «Нераспарсенный синтаксис»: под предпросмотром в правом
+            # столбце; весь текст виден и его можно скопировать (кнопка
+            # «Скопировать сообщение об ошибке в буфер» в левом углу
+            # нижнего ряда). Росту окна уступает нижняя часть поля
+            # (якоря ниже). Минимум — три строки (52 px).
             tb_errs, _ = make_editor(False)
             tb_errs.ReadOnly = True
             tb_errs.BackColor = Color.White  # см. tb_out: ReadOnly = серый
-            tb_errs.SetBounds(LX, 740, GW, max(52, _bot_lim - 740))
+            tb_errs.SetBounds(RX, 754, RW, max(52, _bot_lim - 754))
             tb_errs.ForeColor = Color.Firebrick
             lbl_errs = Label()
-            lbl_errs.Text = u"Места, которые парсер не смог разобрать:"
-            lbl_errs.SetBounds(LX, 718, 300, 18)
+            lbl_errs.Text = u"Нераспарсенный синтаксис:"
+            lbl_errs.SetBounds(RX, 734, 300, 18)
 
             def on_copy_errs(sender, args):
                 try:
@@ -971,7 +976,7 @@ def run_dialog(owner=None):
             tips.SetToolTip(ck_auto, HINTS[u"__auto"])
 
             def on_auto_changed(*_a):
-                # возвращение «Автопревью» — сразу показать актуальный
+                # возвращение «Автообновления» — сразу показать актуальный
                 # результат накопленных изменений
                 if ck_auto.Checked:
                     refresh_preview()
@@ -991,8 +996,9 @@ def run_dialog(owner=None):
             # «По умолчанию» — снапшот настроек, с которыми открыто окно
             # (default_cfg); пользовательские пресеты хранятся в cfg
             # секциями [preset:Имя]: можно создать (вписать имя,
-            # «Сохранить пресет»), применить, перезаписать и удалить.
-            g7 = group(u"Преднастройки", LX, 610, GW, 90)
+            # «Сохранить пресет»), применить (выбором из списка),
+            # перезаписать и удалить.
+            g7 = group(u"Преднастройки", LX, 796, GW, 90)
             lbl_pre = Label()
             lbl_pre.Text = u"Пресет:"
             lbl_pre.SetBounds(10, 26, 60, 20)
@@ -1035,22 +1041,9 @@ def run_dialog(owner=None):
                     apply_preset(unicode(cb_pre.SelectedItem))
             cb_pre.SelectedIndexChanged += on_preset
 
-            btn_papply = Button()
-            btn_papply.Text = u"Применить"
-            btn_papply.SetBounds(268, 21, 95, 25)
-            g7.Controls.Add(btn_papply)
-
-            def on_papply(sender, args):
-                name = unicode(cb_pre.Text).strip()
-                if not apply_preset(name):
-                    MessageBox.Show(form, u"Пресет «%s» не найден." % name,
-                                    u"FormatST", MessageBoxButtons.OK,
-                                    MessageBoxIcon.Warning)
-            btn_papply.Click += on_papply
-
             btn_psave = Button()
             btn_psave.Text = u"Сохранить пресет"
-            btn_psave.SetBounds(371, 21, 145, 25)
+            btn_psave.SetBounds(268, 21, 145, 25)
             g7.Controls.Add(btn_psave)
 
             def on_psave(sender, args):
@@ -1129,17 +1122,13 @@ def run_dialog(owner=None):
                       tb_src, lbl_out, gut_out, tb_out, tb_errs, lbl_errs,
                       btn_copy, btn_load, btn_fmt, ck_auto, ok, cancel):
                 form.Controls.Add(c)
-            # при изменении размера окна поля предпросмотра растут по ширине,
-            # а нижняя граница «Предпросмотра» и «Ошибок» следует за высотой
-            # окна и всегда остаётся над кнопками нижнего ряда
+            # при изменении размера окна поля правого столбца растут по
+            # ширине, а «Нераспарсенный синтаксис» ещё и по высоте —
+            # нижняя граница всегда остаётся над кнопками нижнего ряда
             _AR = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
-            for c in (tb_src, g5, g6):
-                c.Anchor = _AR
-            tb_out.Anchor = _AR | AnchorStyles.Bottom
-            gut_out.Anchor = (AnchorStyles.Top | AnchorStyles.Left
-                              | AnchorStyles.Bottom)
-            tb_errs.Anchor = (AnchorStyles.Top | AnchorStyles.Left
-                              | AnchorStyles.Bottom)
+            tb_src.Anchor = _AR
+            tb_out.Anchor = _AR
+            tb_errs.Anchor = (_AR | AnchorStyles.Bottom)
             _ATR = AnchorStyles.Top | AnchorStyles.Right
             btn_load.Anchor = _ATR
             btn_fmt.Anchor = _ATR

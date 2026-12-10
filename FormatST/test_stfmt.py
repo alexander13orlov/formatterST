@@ -874,6 +874,20 @@ check('st: stmt_newline_after_label True',
 check('st: stmt_newline_after_label False (в строку)',
       u'1: b := 3;' in o_join, repr(o_join))
 
+# 27.21b single_stmt_on_label_line
+SRC = (u"CASE a OF\n"
+       u"    1:\n        b := 3;\n"
+       u"    2:\n        b := 1;\n        b := 2;\n"
+       u"END_CASE\n")
+o_s1 = fmt_set('single_stmt_on_label_line', True, SRC)
+o_s0 = fmt_set('single_stmt_on_label_line', False, SRC)
+check('st: single_stmt_on_label_line True (одиночный — в строку с меткой)',
+      u'1: b := 3;' in o_s1
+      and u'2:' in [l.strip() for l in o_s1.split('\n')],
+      repr(o_s1))
+check('st: single_stmt_on_label_line False (операторы — с новой строки)',
+      u'1:' in [l.strip() for l in o_s0.split('\n')], repr(o_s0))
+
 # 27.22 stack_args_min
 SRC = u"a := f(x1, x2, x3);\n"
 o_stk = fmt_set('stack_args_min', 2, SRC)

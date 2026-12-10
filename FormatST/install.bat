@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem  Installs the "Format ST Code" button (v1.3.0) into EVERY
+rem  Installs the "Format ST Code" button (v1.16.0) into EVERY
 rem  installed CODESYS 3.5 version found on this machine.
 rem  Requires administrator rights (auto-elevates via UAC).
 rem  NOTE: keep this file ASCII-only (cmd.exe does not understand UTF-8).
@@ -57,7 +57,7 @@ echo Restart CODESYS, then: Tools - Customize - ScriptEngine Commands -
 echo "Format ST Code" - drag it to a toolbar.
 echo Alternative: Tools - Scripting - Scripts - format_active.py
 echo.
-echo NOTE: v1.3 engine (stfmt.py) loads the ANTLR parser DLLs from its own
+echo NOTE: the engine (stfmt.py) loads the ANTLR parser DLLs from its own
 echo folder; keep stfmt.py, settings_dialog.py and the two DLLs together.
 pause
 goto :eof

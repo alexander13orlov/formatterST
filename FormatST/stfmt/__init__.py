@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""stfmt — ядро форматтера ST на ANTLR-парсере (пакет, v1.19.0).
+"""stfmt — ядро форматтера ST на ANTLR-парсере (пакет).
 
 До 1.18.2 это был один модуль stfmt.py; разбивка на подмодули — чисто
 структурная, публичный интерфейс не менялся:
@@ -25,6 +25,11 @@
 Используется и из CPython (отладка правил), и из IronPython (внутри
 CODESYS, с C#-сборкой STParserNet вместо gen_py).
 """
+# Единая версия FormatST — единственный источник; отсюда её берут
+# stfmt_codedys.py (заголовок главного окна) и settings_dialog.py
+# (заголовок окна настроек). Ведётся в История_версий.md.
+VERSION = u"1.20.1"
+
 from stfmt.parser_backend import (  # noqa: F401
     _BIN_OPS, _CLOSERS, _EOF, _Err, _ErrInt, _ErrToken, _HEADER_OPENERS,
     _IS_IRONPYTHON, _KW_NAME_RE, _LEVELERS, _NAME_TO_TYPE, _NEWLINE_AFTER,

@@ -49,6 +49,9 @@ if _HERE not in sys.path:
 
 import stfmt  # noqa: E402  (движок; DLL рядом со stfmt.py)
 
+# Версия — единая, из пакета stfmt (заголовок окна настроек)
+VERSION = getattr(stfmt, u"VERSION", VERSION)
+
 # --- ключи конфигурации: поле STSettings -> ключ [engine] --------------------
 SETTING_KEYS = [
     # (поле, ключ cfg, тип, подпись в комментарии cfg)

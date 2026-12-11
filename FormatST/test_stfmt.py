@@ -171,7 +171,7 @@ check('align on by default', st.align_assignments is True
       and st.align_case_assignments is True
       and st.align_case_label_stmt is True
       and st.align_var_assignments is True)
-check('single_line_if on', st.single_line_if is True
+check('single_line_if off by default (v1.20.5)', st.single_line_if is False
       and st.single_stmt_on_label_line is True
       and st.break_at_stmt_boundary is True
       and st.blank_around_case_labels is True

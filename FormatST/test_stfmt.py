@@ -1433,6 +1433,46 @@ check('27.41 blank after ELSE body (before END_CASE)',
       lae[iae - 1] == u'' and lae[iae - 2].strip() == u'y := 2;',
       repr(o_ae))
 
+# 27.43 blank_around_case_labels: пустая ПЕРЕД ELSE ветви CASE
+# (ELSE — тоже граница ветви; раньше пустая ставилась только перед
+# метками с ':', и последняя ветвь прилипала к ELSE)
+BR_ELSE = (u"CASE x OF\n"
+           u"    1:\n"
+           u"        y := 1;\n"
+           u"        z := 2;\n"
+           u"    ELSE\n"
+           u"        y := 2;\n"
+           u"END_CASE\n")
+o_be = fmt_set('blank_around_case_labels', True, BR_ELSE)
+lbe = o_be.split('\n')
+ibe = [i for i, l in enumerate(lbe) if l.strip() == u'ELSE'][0]
+check('27.43 blank before ELSE of CASE',
+      ibe > 0 and lbe[ibe - 1] == u'' and lbe[ibe - 2].strip() == u'z := 2;',
+      repr(o_be))
+o_be_off = fmt_set('blank_around_case_labels', False, BR_ELSE)
+lbe_off = o_be_off.split('\n')
+ibe_off = [i for i, l in enumerate(lbe_off) if l.strip() == u'ELSE'][0]
+check('27.43 off: no blank before ELSE of CASE',
+      ibe_off > 0 and lbe_off[ibe_off - 1].strip() == u'z := 2;',
+      repr(o_be_off))
+
+# 27.44 ELSE ветви IF внутри CASE: пустой перед ним быть не должно
+# (ELSE принадлежит IF, а не CASE)
+BR_IF_ELSE = (u"CASE x OF\n"
+              u"    1:\n"
+              u"        IF y THEN\n"
+              u"            z := 1;\n"
+              u"        ELSE\n"
+              u"            z := 2;\n"
+              u"        END_IF\n"
+              u"END_CASE\n")
+o_bie = fmt_set('blank_around_case_labels', True, BR_IF_ELSE)
+l_bie = o_bie.split('\n')
+i_bie = [i for i, l in enumerate(l_bie) if l.strip() == u'ELSE'][0]
+check('27.44 no blank before ELSE of IF inside CASE',
+      i_bie > 0 and l_bie[i_bie - 1].strip() == u'z := 1;',
+      repr(o_bie))
+
 # 27.42 stmts_one_per_line=OFF: авторские переносы ПОСЛЕ ';' сохраняются —
 # операторы, которые автор развёл по строкам, не склеиваются в одну
 # (склейка была ошибкой v1.16.0: при сброшенном чекбоксе все операторы

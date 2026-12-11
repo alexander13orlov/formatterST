@@ -577,6 +577,20 @@ class Formatter(object):
                 while pushes:
                     stack.append(pushes.pop(0))
                 popped = pop_for(name)
+                # «Пустые строки вокруг меток CASE»: перед ELSE ветви CASE —
+                # как перед меткой (ELSE закрывает ветвь так же, как новая
+                # метка; без пустой последняя ветвь прилипает к ELSE).
+                # ELSE ветви IF внутри CASE не трогаем (popped == 'IF'),
+                # как и ELSE вне CASE.
+                if (name == 'ELSE' and popped is None and case_active()
+                        and s.blank_around_case_labels
+                        and case_hdr and case_lbl_seen
+                        and case_lbl_seen[-1]):
+                    if cur:
+                        flush()
+                    if out_lines and out_lines[-1].strip() != u'':
+                        out_lines.append(u'')
+                        forced_blanks.append(len(out_lines) - 1)
                 # закрывающие ключевые слова всегда с чистого уровня
                 prev_branch = branch_wrap[0]
                 wrap_depth[0] = stack_floor[0]

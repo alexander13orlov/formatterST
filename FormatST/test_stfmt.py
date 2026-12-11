@@ -1504,6 +1504,79 @@ check('27.42 off: author breaks after ; are kept',
 out42b, _ = stfmt.format_text(out42, settings=s42)
 check('27.42 idempotent', out42b == out42, repr(out42b))
 
+# 29) v1.20.2: расширения CODESYS — EXTENDS с точкой, FUNCTION INTERNAL
+#     (без типа), массив указателей, := THIS, __TRY/__CATCH/__FINALLY/__ENDTRY
+print()
+print('29) v1.20.2: EXTENDS A.B, FUNCTION INTERNAL, ARRAY OF POINTER,')
+print('    := THIS, __TRY/__CATCH/__FINALLY/__ENDTRY')
+
+src29 = (u'FUNCTION_BLOCK FB_A extends CBM.Etrig\n'
+         u'VAR x : INT; END_VAR\n'
+         u'x := 1;\n'
+         u'END_FUNCTION_BLOCK\n')
+out29, e29 = stfmt.format_text(src29)[:2]
+check('29.1 extends dotted: no errors', e29 == [], e29)
+check('29.1 extends dotted: upper', u'EXTENDS CBM.Etrig' in out29,
+      repr(out29))
+out29b, _ = stfmt.format_text(out29)[:2]
+check('29.1 idempotent', out29b == out29, repr(out29b))
+
+src29 = (u'FUNCTION INTERNAL LogError\n'
+         u'VAR_INPUT str : LoggerString; END_VAR\n'
+         u'str := str;\n'
+         u'END_FUNCTION\n')
+out29, e29 = stfmt.format_text(src29)[:2]
+check('29.2 FUNCTION INTERNAL: no errors', e29 == [], e29)
+out29b, _ = stfmt.format_text(out29)[:2]
+check('29.2 idempotent', out29b == out29, repr(out29b))
+
+src29 = (u'PROGRAM MainTask\n'
+         u'VAR reqs : ARRAY [0..2] OF POINTER TO MyMod.Client := [ADR(a), ADR(b)];\n'
+         u'END_VAR\n'
+         u'END_PROGRAM\n')
+out29, e29 = stfmt.format_text(src29)[:2]
+check('29.3 ARRAY OF POINTER: no errors', e29 == [], e29)
+out29b, _ = stfmt.format_text(out29)[:2]
+check('29.3 idempotent', out29b == out29, repr(out29b))
+
+src29 = (u'METHOD m : BOOL\n'
+         u'VAR p : POINTER TO FB_A := THIS; END_VAR\n'
+         u'p^.x := TRUE;\n'
+         u'END_METHOD\n')
+out29, e29 = stfmt.format_text(src29)[:2]
+check('29.4 := THIS: no errors', e29 == [], e29)
+out29b, _ = stfmt.format_text(out29)[:2]
+check('29.4 idempotent', out29b == out29, repr(out29b))
+
+src29 = (u'FUNCTION Tester : UDINT\n'
+         u'VAR exc : __SYSTEM.ExceptionCode; END_VAR\n'
+         u'__try\n'
+         u'Tester := 1;\n'
+         u'__catch(exc)\n'
+         u'exc := exc;\n'
+         u'__finally\n'
+         u'exc := exc;\n'
+         u'__endtry\n'
+         u'END_FUNCTION\n')
+out29, e29 = stfmt.format_text(src29)[:2]
+check('29.5 __TRY: no errors', e29 == [], e29)
+l29 = out29.split(u'\n')
+i_try = [i for i, ln in enumerate(l29) if u'__TRY' in ln][0]
+check('29.5 keywords upper',
+      u'__CATCH(exc)' in out29 and u'__FINALLY' in out29
+      and u'__ENDTRY' in out29, repr(out29))
+check('29.5 __CATCH(exc) one line',
+      any(ln.strip() == u'__CATCH(exc)' for ln in l29), repr(l29))
+check('29.5 body deeper than __TRY',
+      l29[i_try + 1].index(u'Tester') > l29[i_try].index(u'__TRY'),
+      repr(l29[i_try:i_try + 2]))
+check('29.5 __ENDTRY at __TRY level',
+      l29[-2].strip() == u'__ENDTRY'
+      and l29[-2].index(u'__ENDTRY') == l29[i_try].index(u'__TRY'),
+      repr(l29[-2:]))
+out29b, _ = stfmt.format_text(out29)[:2]
+check('29.5 idempotent', out29b == out29, repr(out29b))
+
 print()
 if failures:
     print('FAILED: %d -> %s' % (len(failures), failures))

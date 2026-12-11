@@ -28,7 +28,7 @@ CODESYS, с C#-сборкой STParserNet вместо gen_py).
 # Единая версия FormatST — единственный источник; отсюда её берут
 # stfmt_codedys.py (заголовок главного окна) и settings_dialog.py
 # (заголовок окна настроек). Ведётся в История_версий.md.
-VERSION = u"1.20.1"
+VERSION = u"1.20.2"
 
 from stfmt.parser_backend import (  # noqa: F401
     _BIN_OPS, _CLOSERS, _EOF, _Err, _ErrInt, _ErrToken, _HEADER_OPENERS,

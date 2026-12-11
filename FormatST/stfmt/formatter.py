@@ -296,6 +296,8 @@ class Formatter(object):
                                    # одиночной метки не сохранять (оператор
                                    # приклеить к метке)
         arr_depth = [0]       # глубина инициализаторов массивов [...]
+        catch_paren = [False]  # '(' параметра __CATCH(exc) — после ')'
+                               # тело печатается с новой строки
         events = []          # метки для политики пустых строк
         forced_blanks = []   # индексы пустых строк, вставленных настройкой
                              # (blank_around_case_labels): от схлопывания
@@ -419,6 +421,10 @@ class Formatter(object):
             if name in ('ELSE', 'ELSEIF') and top == 'IF':
                 stack.pop()
                 return 'IF'
+            #Наша правка (v1.20.2, P24): __CATCH/__FINALLY — на уровне __TRY
+            if name in ('CATCH', 'FINALLY') and top == 'TRY':
+                stack.pop()
+                return 'TRY'
             # ELSE ветви CASE не снимает CASE: ELSE печатается на уровне
             # ветвей, END_CASE снимет блок сам
             if name == 'UNTIL' and top == 'REPEAT':
@@ -564,7 +570,9 @@ class Formatter(object):
 
             # --- закрытия/уровни: до печати строки ---
             popped = None
-            if name in _CLOSERS or name in ('ELSE', 'ELSEIF', 'UNTIL'):
+            if name in _CLOSERS or name in ('ELSE', 'ELSEIF', 'UNTIL',
+                                            #Наша правка (v1.20.2, P24)
+                                            'CATCH', 'FINALLY'):
                 # склеенная ветвь CASE: дописываем её операторы ДО
                 # закрытия/ELSE, пока уровень ещё ветви CASE
                 if branch_join[0] and cur:
@@ -676,6 +684,10 @@ class Formatter(object):
 
             # --- учёт аргументов вызова ---
             if ttext == u'(':
+                #Наша правка (v1.20.2, P24): '(' параметра __CATCH(exc)
+                if (call_depth[0] == 0 and last_txt[0] is not None
+                        and last_txt[0].upper().lstrip(u'_') == u'CATCH'):
+                    catch_paren[0] = True
                 call_depth[0] += 1
                 if call_depth[0] == 1:
                     call_args[0] = 0
@@ -939,6 +951,10 @@ class Formatter(object):
                 pushes.append(pending_loop or 'FOR')
             elif name == 'ELSE' and popped == 'IF':
                 pushes.append('IF')
+            #Наша правка (v1.20.2, P24): тело __CATCH/__FINALLY — как тело
+            # __TRY (блок снова в стеке, снимется __ENDTRY)
+            elif name in ('CATCH', 'FINALLY') and popped == 'TRY':
+                pushes.append('TRY')
             elif name == 'ELSE' and popped is None and case_active():
                 # ELSE ветви CASE — на уровне меток (на один уровень глубже
                 # заголовка CASE, для вложенного — относительно его);
@@ -986,7 +1002,9 @@ class Formatter(object):
                                    name if name in _CLOSERS else None))
                 stmt_first_out[0] = None
                 stmt_started[0] = False
-            if name in ('THEN', 'DO', 'ELSE', 'ELSEIF', 'UNTIL', 'REPEAT') \
+            if name in ('THEN', 'DO', 'ELSE', 'ELSEIF', 'UNTIL', 'REPEAT',
+                        #Наша правка (v1.20.2, P24)
+                        'CATCH', 'FINALLY') \
                     or idx in case_label_colon:
                 # после заголовка/метки начинается новый оператор.
                 # REPEAT: тело начинается сразу после REPEAT (нет THEN/DO),
@@ -1026,6 +1044,11 @@ class Formatter(object):
             if (name in (u'RETAIN', u'CONSTANT', u'PERSISTENT', u'NON_RETAIN')
                     and last_txt[0] is not None
                     and last_txt[0].upper().startswith(u'VAR')):
+                flush()
+            #Наша правка (v1.20.2, P24): тело __CATCH(exc) — после ')'
+            #  с новой строки
+            if ttext == u')' and catch_paren[0]:
+                catch_paren[0] = False
                 flush()
 
             prev_line_end = tline_end

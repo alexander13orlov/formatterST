@@ -74,7 +74,9 @@ for _name in ('IF', 'ELSEIF', 'ELSE', 'END_IF', 'FOR', 'END_FOR', 'DO',
               'END_PROGRAM', 'NAMESPACE', 'END_NAMESPACE', 'CLASS',
               'END_CLASS', 'INTERFACE', 'END_INTERFACE', 'METHOD',
               'END_METHOD', 'PROPERTY', 'END_PROPERTY', 'SEMICOLON',
-              'COMMENT', 'LINE_COMMENT', 'THEN'):
+              'COMMENT', 'LINE_COMMENT', 'THEN',
+              #Наша правка (v1.20.2, P24): __TRY/__CATCH/__FINALLY/__ENDTRY
+              'TRY', 'CATCH', 'FINALLY', 'ENDTRY'):
     try:
         _T[_name] = getattr(LexerCls, _name)
     except AttributeError:
@@ -94,6 +96,8 @@ _OPENERS = {
     'PROGRAM': 'END_PROGRAM', 'NAMESPACE': 'END_NAMESPACE',
     'CLASS': 'END_CLASS', 'INTERFACE': 'END_INTERFACE',
     'METHOD': 'END_METHOD', 'PROPERTY': 'END_PROPERTY',
+    #Наша правка (v1.20.2, P24): блок обработки исключений
+    'TRY': 'ENDTRY',
 }
 _CLOSERS = set(_OPENERS.values())
 # «Шапочные» открыватели: после них в той же строке идёт имя
@@ -101,14 +105,21 @@ _CLOSERS = set(_OPENERS.values())
 _HEADER_OPENERS = {'FUNCTION_BLOCK', 'PROGRAM', 'FUNCTION', 'TYPE', 'CLASS',
                    'INTERFACE', 'METHOD', 'PROPERTY', 'NAMESPACE'}
 # ELSE/ELSEIF/UNTIL/OF печатаются на уровне открывшего блока.
-_LEVELERS = {'ELSE', 'ELSEIF', 'UNTIL', 'OF', 'THEN'}
+#Наша правка (v1.20.2, P24): __CATCH/__FINALLY — на уровне __TRY
+_LEVELERS = {'ELSE', 'ELSEIF', 'UNTIL', 'OF', 'THEN', 'CATCH', 'FINALLY'}
 # После этих токенов начинается новая строка (полный режим).
 # OF: разрыв только внутри CASE (заголовок); вне CASE (ARRAY[1..10] OF
 # INT) разрыв после OF ломал объявление — отфильтровывается в цикле.
-_NEWLINE_AFTER = {'SEMICOLON', 'THEN', 'DO', 'ELSE', 'OF'} | _CLOSERS
+_NEWLINE_AFTER = {'SEMICOLON', 'THEN', 'DO', 'ELSE', 'OF',
+                  #Наша правка (v1.20.2, P24): __FINALLY (без скобок).
+                  #  __CATCH(exc) — не здесь: (exc) должен остаться в строке
+                  #  __CATCH, тело отрывается после ')' (catch_paren)
+                  'FINALLY'} | _CLOSERS
 # Новая строка перед этими токенами (полный режим).
 _NEWLINE_BEFORE = {'IF', 'ELSEIF', 'ELSE', 'FOR', 'WHILE', 'REPEAT', 'UNTIL',
-                   'CASE'} | _CLOSERS
+                   'CASE',
+                   #Наша правка (v1.20.2, P24): __CATCH/__FINALLY с новой строки
+                   'CATCH', 'FINALLY'} | _CLOSERS
 _NAME_TO_TYPE = {v: k for k, v in _T.items()}
 # имена токенов-ключевых слов (для keywords_upper): всё, что целиком
 # из заглавных букв/цифр/подчёркиваний, кроме исключённых в коде

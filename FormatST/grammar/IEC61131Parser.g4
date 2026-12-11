@@ -210,6 +210,10 @@ initializations
 	| array_initialization #initializations_array_initialization
 	| structure_initialization #initializations_structure_initialization
 	| LPAREN cexpr RPAREN #initializations_parenexpr
+	//Наша правка (v1.20.2, P26): инициализация значением THIS/SUPER
+	//  (pThis : POINTER TO myAsyncFB := THIS)
+	| THIS #initializations_this
+	| SUPER #initializations_super
 ;
 
 // константное выражение в инициализаторе: (SIZEOF('$N') - 1), 1024*1024,
@@ -255,7 +259,12 @@ array_specification
 :
 	| ARRAY LBRACKET ranges += subrange
 	  (COMMA ranges += subrange)*
-	  RBRACKET OF (string_type_declaration|non_generic_type_name)
+	  RBRACKET OF (string_type_declaration
+	//Наша правка (v1.20.2, P25): массив указателей/ссылок
+	//  (ARRAY [0..2] OF POINTER TO ModbusFB.ClientRequest)
+	| pointer_specification
+	| reference_specification
+	| non_generic_type_name)
 
 ;
 //TODO need to clarify https://infosys.beckhoff.com/english.php?content=../content/1033/tcplccontrol/html/tcplcctrl_array.htm&id=
@@ -349,11 +358,15 @@ identifier_list
 
 function_declaration
 :
-	FUNCTION identifier=name COLON
+	//Наша правка (v1.20.2, P23): спецификатор доступа (FUNCTION INTERNAL LogError)
+	//  и необязательный возвращаемый тип (FUNCTION INTERNAL LogError — процедура)
+	FUNCTION (access_specifier)? identifier=name
+	(COLON
 	( returnET=elementary_type_name	| returnID=IDENTIFIER
 	  //Наша правка (v1.18.0, P18): возврат STRING(n) и POINTER TO ...
 	  | string_type_declaration
 	  | pointer_specification)
+	)?
 	var_decls
 	funcBody END_FUNCTION
 ;
@@ -417,13 +430,25 @@ access_specifier
 	| PRIVATE
 ;
 
+//Наша правка (v1.20.2, P22): EXTENDS с квалифицированным именем (EXTENDS CBM.Etrig)
+dotted_name
+:
+	IDENTIFIER ( DOT IDENTIFIER )*
+;
+
+//Наша правка (v1.20.2, P22): IMPLEMENTS/EXTENDS-список с квалифицированными именами
+impl_list
+:
+	dotted_name (COMMA dotted_name)*
+;
+
 function_block_declaration
 :
 	FUNCTION_BLOCK
 	(FINAL | ABSTRACT)?
 	identifier = IDENTIFIER
-	(EXTENDS inherit=IDENTIFIER)?
-	(IMPLEMENTS interfaces=identifier_list)?
+	(EXTENDS inherit=dotted_name)?
+	(IMPLEMENTS interfaces=impl_list)?
 	var_decls
 	methods
 	action*
@@ -442,7 +467,7 @@ funcBody : /*ladder_diagram | fb_diagram | instruction_list |*/
 interface_declaration
 :
 	INTERFACE identifier=IDENTIFIER
-	(EXTENDS sp=identifier_list)?
+	(EXTENDS sp=impl_list)?
 	var_decls
 	methods
 	END_INTERFACE
@@ -454,8 +479,8 @@ class_declaration
 	CLASS
 	(FINAL | ABSTRACT)?
 	identifier=IDENTIFIER
-	(EXTENDS inherit=IDENTIFIER)?
-	(IMPLEMENTS interfaces=identifier_list)?
+	(EXTENDS inherit=dotted_name)?
+	(IMPLEMENTS interfaces=impl_list)?
 	var_decls
 	methods
 	END_CLASS
@@ -782,7 +807,20 @@ statement :
 		| repeat_statement SEMICOLON?
 		| exit_statement SEMICOLON
 		| continue_statement SEMICOLON
+		//Наша правка (v1.20.2, P24): обработка исключений CODESYS
+		| try_statement SEMICOLON?
 		| empty_statement
+	;
+
+//Наша правка (v1.20.2, P24): __TRY ... __CATCH(exc) ... __FINALLY ... __ENDTRY
+//  (https://content.helpme-codesys.com/en/CODESYS Development System/
+//   _cds_operator_try_catch_finally_endtry.html)
+try_statement
+:
+	TRY statement_list
+	( CATCH LPAREN id=IDENTIFIER RPAREN statement_list )?
+	( FINALLY statement_list )?
+	ENDTRY
 ;
 
 empty_statement

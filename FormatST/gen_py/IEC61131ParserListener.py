@@ -1,4 +1,4 @@
-# Generated from C:/Users/a.sokolov/Documents/python/work_projects/formatterST/FormatST/grammar/IEC61131Parser.g4 by ANTLR 4.13.2
+# Generated from IEC61131Parser.g4 by ANTLR 4.13.2
 from antlr4 import *
 if "." in __name__:
     from .IEC61131Parser import IEC61131Parser
@@ -332,6 +332,24 @@ class IEC61131ParserListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by IEC61131Parser#initializations_this.
+    def enterInitializations_this(self, ctx:IEC61131Parser.Initializations_thisContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#initializations_this.
+    def exitInitializations_this(self, ctx:IEC61131Parser.Initializations_thisContext):
+        pass
+
+
+    # Enter a parse tree produced by IEC61131Parser#initializations_super.
+    def enterInitializations_super(self, ctx:IEC61131Parser.Initializations_superContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#initializations_super.
+    def exitInitializations_super(self, ctx:IEC61131Parser.Initializations_superContext):
+        pass
+
+
     # Enter a parse tree produced by IEC61131Parser#cexpr.
     def enterCexpr(self, ctx:IEC61131Parser.CexprContext):
         pass
@@ -554,6 +572,24 @@ class IEC61131ParserListener(ParseTreeListener):
 
     # Exit a parse tree produced by IEC61131Parser#access_specifier.
     def exitAccess_specifier(self, ctx:IEC61131Parser.Access_specifierContext):
+        pass
+
+
+    # Enter a parse tree produced by IEC61131Parser#dotted_name.
+    def enterDotted_name(self, ctx:IEC61131Parser.Dotted_nameContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#dotted_name.
+    def exitDotted_name(self, ctx:IEC61131Parser.Dotted_nameContext):
+        pass
+
+
+    # Enter a parse tree produced by IEC61131Parser#impl_list.
+    def enterImpl_list(self, ctx:IEC61131Parser.Impl_listContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#impl_list.
+    def exitImpl_list(self, ctx:IEC61131Parser.Impl_listContext):
         pass
 
 
@@ -824,6 +860,15 @@ class IEC61131ParserListener(ParseTreeListener):
 
     # Exit a parse tree produced by IEC61131Parser#statement.
     def exitStatement(self, ctx:IEC61131Parser.StatementContext):
+        pass
+
+
+    # Enter a parse tree produced by IEC61131Parser#try_statement.
+    def enterTry_statement(self, ctx:IEC61131Parser.Try_statementContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#try_statement.
+    def exitTry_statement(self, ctx:IEC61131Parser.Try_statementContext):
         pass
 
 

@@ -1,4 +1,4 @@
-# Generated from C:/Users/a.sokolov/Documents/python/work_projects/formatterST/FormatST/grammar/IEC61131Parser.g4 by ANTLR 4.13.2
+# Generated from IEC61131Parser.g4 by ANTLR 4.13.2
 from antlr4 import *
 if "." in __name__:
     from .IEC61131Parser import IEC61131Parser
@@ -189,6 +189,16 @@ class IEC61131ParserVisitor(ParseTreeVisitor):
         return self.visitChildren(ctx)
 
 
+    # Visit a parse tree produced by IEC61131Parser#initializations_this.
+    def visitInitializations_this(self, ctx:IEC61131Parser.Initializations_thisContext):
+        return self.visitChildren(ctx)
+
+
+    # Visit a parse tree produced by IEC61131Parser#initializations_super.
+    def visitInitializations_super(self, ctx:IEC61131Parser.Initializations_superContext):
+        return self.visitChildren(ctx)
+
+
     # Visit a parse tree produced by IEC61131Parser#cexpr.
     def visitCexpr(self, ctx:IEC61131Parser.CexprContext):
         return self.visitChildren(ctx)
@@ -311,6 +321,16 @@ class IEC61131ParserVisitor(ParseTreeVisitor):
 
     # Visit a parse tree produced by IEC61131Parser#access_specifier.
     def visitAccess_specifier(self, ctx:IEC61131Parser.Access_specifierContext):
+        return self.visitChildren(ctx)
+
+
+    # Visit a parse tree produced by IEC61131Parser#dotted_name.
+    def visitDotted_name(self, ctx:IEC61131Parser.Dotted_nameContext):
+        return self.visitChildren(ctx)
+
+
+    # Visit a parse tree produced by IEC61131Parser#impl_list.
+    def visitImpl_list(self, ctx:IEC61131Parser.Impl_listContext):
         return self.visitChildren(ctx)
 
 
@@ -461,6 +481,11 @@ class IEC61131ParserVisitor(ParseTreeVisitor):
 
     # Visit a parse tree produced by IEC61131Parser#statement.
     def visitStatement(self, ctx:IEC61131Parser.StatementContext):
+        return self.visitChildren(ctx)
+
+
+    # Visit a parse tree produced by IEC61131Parser#try_statement.
+    def visitTry_statement(self, ctx:IEC61131Parser.Try_statementContext):
         return self.visitChildren(ctx)
 
 

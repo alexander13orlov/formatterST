@@ -8,7 +8,7 @@
 // </auto-generated>
 //------------------------------------------------------------------------------
 
-// Generated from C:/Users/a.sokolov/Documents/python/work_projects/formatterST/FormatST/grammar/IEC61131Parser.g4 by ANTLR 4.13.2
+// Generated from IEC61131Parser.g4 by ANTLR 4.13.2
 
 // Unreachable code detected
 #pragma warning disable 0162
@@ -253,6 +253,20 @@ public interface IIEC61131ParserVisitor<Result> : IParseTreeVisitor<Result> {
 	/// <return>The visitor result.</return>
 	Result VisitInitializations_parenexpr([NotNull] IEC61131Parser.Initializations_parenexprContext context);
 	/// <summary>
+	/// Visit a parse tree produced by the <c>initializations_this</c>
+	/// labeled alternative in <see cref="IEC61131Parser.initializations"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitInitializations_this([NotNull] IEC61131Parser.Initializations_thisContext context);
+	/// <summary>
+	/// Visit a parse tree produced by the <c>initializations_super</c>
+	/// labeled alternative in <see cref="IEC61131Parser.initializations"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitInitializations_super([NotNull] IEC61131Parser.Initializations_superContext context);
+	/// <summary>
 	/// Visit a parse tree produced by <see cref="IEC61131Parser.cexpr"/>.
 	/// </summary>
 	/// <param name="context">The parse tree.</param>
@@ -402,6 +416,18 @@ public interface IIEC61131ParserVisitor<Result> : IParseTreeVisitor<Result> {
 	/// <param name="context">The parse tree.</param>
 	/// <return>The visitor result.</return>
 	Result VisitAccess_specifier([NotNull] IEC61131Parser.Access_specifierContext context);
+	/// <summary>
+	/// Visit a parse tree produced by <see cref="IEC61131Parser.dotted_name"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitDotted_name([NotNull] IEC61131Parser.Dotted_nameContext context);
+	/// <summary>
+	/// Visit a parse tree produced by <see cref="IEC61131Parser.impl_list"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitImpl_list([NotNull] IEC61131Parser.Impl_listContext context);
 	/// <summary>
 	/// Visit a parse tree produced by <see cref="IEC61131Parser.function_block_declaration"/>.
 	/// </summary>
@@ -596,6 +622,12 @@ public interface IIEC61131ParserVisitor<Result> : IParseTreeVisitor<Result> {
 	/// <param name="context">The parse tree.</param>
 	/// <return>The visitor result.</return>
 	Result VisitStatement([NotNull] IEC61131Parser.StatementContext context);
+	/// <summary>
+	/// Visit a parse tree produced by <see cref="IEC61131Parser.try_statement"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitTry_statement([NotNull] IEC61131Parser.Try_statementContext context);
 	/// <summary>
 	/// Visit a parse tree produced by <see cref="IEC61131Parser.empty_statement"/>.
 	/// </summary>

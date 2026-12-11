@@ -8,6 +8,7 @@
 """
 import glob
 import os
+import shutil
 import subprocess
 import sys
 
@@ -59,8 +60,10 @@ def wrap(src, dst):
 
 
 def main():
+    #Наша правка (v1.20.2): shutil вместо 'rmdir' (встроенная команда cmd,
+    #  без shell она не находится — FileNotFoundError)
     if os.path.exists(BUILD):
-        subprocess.check_call(['rmdir', '/s', '/q', BUILD])
+        shutil.rmtree(BUILD)
     os.makedirs(BUILD)
     for name in CS_FILES:
         wrap(os.path.join(GEN_CS, name), os.path.join(BUILD, name))

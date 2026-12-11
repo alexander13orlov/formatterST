@@ -398,7 +398,7 @@ def _case_branches_multi(real, of_idx, s, label_indent_len):
             if b_len and ((b_break and (s.keep_breaks
                                         or not s.stmts_one_per_line))
                           or (s.max_line_length
-                              and label_indent_len + lbl_len + 1 + b_len
+                              and label_indent_len + lbl_len + 2 + b_len
                               > s.max_line_length)):
                 return True
             i = b_end
@@ -1342,7 +1342,7 @@ class Formatter(object):
                 # уровень глубже строки заголовка
                 case_join_bad.append(_case_branches_multi(
                     real, idx, s,
-                    len(self._indent(len(stack) + 1))))
+                    len(self._indent(len(stack) + wrap_depth[0] + 1))))
                 # заголовок CASE закончился — метки начинаются с чистого листа
                 stmt_first_out[0] = None
                 stmt_started[0] = False

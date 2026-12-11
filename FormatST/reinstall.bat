@@ -18,7 +18,7 @@ if %errorlevel% neq 0 (
 setlocal EnableDelayedExpansion
 
 rem Known FormatST files in the target dirs (incl. legacy names)
-set "FILES=config.json format.ico format_active.py format_st.py stfmt.py settings_dialog.py STParserNet.dll Antlr4.Runtime.Standard.dll"
+set "FILES=config.json format.ico format_active.py format_st.py stfmt.py settings_dialog.py dump_not_formatted.py STParserNet.dll Antlr4.Runtime.Standard.dll"
 
 rem --- 1) every CODESYS installation ---
 for /d %%D in ("C:\Program Files (x86)\CODESYS 3.5*") do (

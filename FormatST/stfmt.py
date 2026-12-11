@@ -911,6 +911,12 @@ class Formatter(object):
             return u'\t' * level
         return u' ' * (level * self.s.indent_spaces)
 
+    def _indent_len(self, level):
+        """Ширина отступа в колонках для оценки длины строки: табуляция
+        в редакторе CODESYS занимает indent_spaces колонок (IndentSize),
+        а не один символ — иначе лимит длины при табах считается неверно."""
+        return level * self.s.indent_spaces
+
     # -- основная точка входа ------------------------------------------------
     def format(self, text):
         text = _flatten_nested_comments(text)
@@ -1075,8 +1081,11 @@ class Formatter(object):
                 stack.append(pushes.pop(0))
 
         def line_len():
-            ind = self._indent(len(stack) + wrap_depth[0] + branch_wrap[0])
-            return len(ind) + len(u' '.join(cur))
+            # ширина отступа — в колонках (таб = indent_spaces),
+            # как её видит редактор CODESYS
+            ind = self._indent_len(len(stack) + wrap_depth[0]
+                                   + branch_wrap[0])
+            return ind + len(u' '.join(cur))
 
         def case_active():
             """CASE в стеке или ещё только в отложенных открытиях
@@ -1342,7 +1351,7 @@ class Formatter(object):
                 # уровень глубже строки заголовка
                 case_join_bad.append(_case_branches_multi(
                     real, idx, s,
-                    len(self._indent(len(stack) + wrap_depth[0] + 1))))
+                    self._indent_len(len(stack) + wrap_depth[0] + 1)))
                 # заголовок CASE закончился — метки начинаются с чистого листа
                 stmt_first_out[0] = None
                 stmt_started[0] = False
@@ -1460,8 +1469,8 @@ class Formatter(object):
                     # со следующей строки (отступ относительно метки даёт
                     # branch_wrap+1), к метке не приклеивается.
                     _b_end, _b_len, _b_break = _branch_scan(real, idx + 1)
-                    _line_ind = len(self._indent(len(stack) + wrap_depth[0]
-                                                 + branch_wrap[0]))
+                    _line_ind = self._indent_len(len(stack) + wrap_depth[0]
+                                                 + branch_wrap[0])
                     b_multi = ((_b_break and (s.keep_breaks
                                               or not s.stmts_one_per_line))
                                or (limit and _line_ind + len(u' '.join(cur))

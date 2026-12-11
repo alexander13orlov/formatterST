@@ -24,6 +24,7 @@ for /d %%D in ("C:\Program Files (x86)\CODESYS 3.5*") do (
         del /Q "%%D\CODESYS\Script Commands\format_active.py"
         del /Q "%%D\CODESYS\Script Commands\format_st.py"
         del /Q "%%D\CODESYS\Script Commands\stfmt.py"
+        if exist "%%D\CODESYS\Script Commands\stfmt" rmdir /S /Q "%%D\CODESYS\Script Commands\stfmt"
         del /Q "%%D\CODESYS\Script Commands\settings_dialog.py"
         del /Q "%%D\CODESYS\Script Commands\STParserNet.dll"
         del /Q "%%D\CODESYS\Script Commands\Antlr4.Runtime.Standard.dll"
@@ -39,6 +40,7 @@ if exist "!DST!\config.json" (
     del /Q "!DST!\format_active.py" >nul 2>&1
     del /Q "!DST!\format_st.py"     >nul 2>&1
     del /Q "!DST!\stfmt.py"         >nul 2>&1
+    if exist "!DST!\stfmt" rmdir /S /Q "!DST!\stfmt" >nul 2>&1
     del /Q "!DST!\settings_dialog.py" >nul 2>&1
     del /Q "!DST!\STParserNet.dll"  >nul 2>&1
     del /Q "!DST!\Antlr4.Runtime.Standard.dll" >nul 2>&1
@@ -51,6 +53,7 @@ if exist "!SD!\format_active.py" (
     del /Q "!SD!\format_active.py" >nul 2>&1
     del /Q "!SD!\format_st.py"     >nul 2>&1
     del /Q "!SD!\stfmt.py"         >nul 2>&1
+    if exist "!SD!\stfmt" rmdir /S /Q "!SD!\stfmt" >nul 2>&1
     del /Q "!SD!\settings_dialog.py" >nul 2>&1
     del /Q "!SD!\STParserNet.dll"  >nul 2>&1
     del /Q "!SD!\Antlr4.Runtime.Standard.dll" >nul 2>&1

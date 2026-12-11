@@ -21,7 +21,7 @@ rem --- sanity check: source files present ---
 if not exist "%SRC%config.json"             goto :err
 if not exist "%SRC%format.ico"              goto :err
 if not exist "%SRC%format_active.py"        goto :err
-if not exist "%SRC%stfmt.py"                goto :err
+if not exist "%SRC%stfmt\__init__.py"       goto :err
 if not exist "%SRC%settings_dialog.py"      goto :err
 if not exist "%SRC%STParserNet.dll"         goto :err
 if not exist "%SRC%Antlr4.Runtime.Standard.dll" goto :err
@@ -44,7 +44,7 @@ rem --- 3) ScriptDir: Tools - Scripting - Scripts menu (SP9 and later) ---
 set "SD=%LocalAppData%\CODESYS\ScriptDir"
 if not exist "!SD!" mkdir "!SD!"
 copy /Y "%SRC%format_active.py"   "!SD!\" >nul || goto :err
-copy /Y "%SRC%stfmt.py"           "!SD!\" >nul || goto :err
+xcopy /E /I /Y "%SRC%stfmt"       "!SD!\stfmt\" >nul || goto :err
 copy /Y "%SRC%settings_dialog.py" "!SD!\" >nul || goto :err
 call :dll "!SD!"
 copy /Y "%SRC%Antlr4.Runtime.Standard.dll" "!SD!\" >nul || goto :err
@@ -55,8 +55,9 @@ echo Restart CODESYS, then: Tools - Customize - ScriptEngine Commands -
 echo "Format ST Code" - drag it to a toolbar.
 echo Alternative: Tools - Scripting - Scripts - format_active.py
 echo.
-echo NOTE: the engine (stfmt.py) loads the ANTLR parser DLLs from its own
-echo folder; keep stfmt.py, settings_dialog.py and the two DLLs together.
+echo NOTE: the engine is the package folder stfmt\ (with __init__.py);
+echo it loads the ANTLR parser DLLs from the folder ABOVE stfmt\ —
+echo keep format_active.py, stfmt\, settings_dialog.py and the two DLLs together.
 pause
 goto :eof
 
@@ -66,7 +67,7 @@ if not exist "%~1" mkdir "%~1"
 copy /Y "%SRC%config.json"      "%~1\" >nul || goto :err
 copy /Y "%SRC%format.ico"       "%~1\" >nul || goto :err
 copy /Y "%SRC%format_active.py" "%~1\" >nul || goto :err
-copy /Y "%SRC%stfmt.py"         "%~1\" >nul || goto :err
+xcopy /E /I /Y "%SRC%stfmt"     "%~1\stfmt\" >nul || goto :err
 copy /Y "%SRC%settings_dialog.py" "%~1\" >nul || goto :err
 call :dll "%~1"
 copy /Y "%SRC%Antlr4.Runtime.Standard.dll" "%~1\" >nul || goto :err
@@ -80,7 +81,7 @@ goto :eof
 :err
 echo.
 echo COPY ERROR. Make sure config.json, format.ico, format_active.py,
-echo stfmt.py, settings_dialog.py, STParserNet.dll and
-echo Antlr4.Runtime.Standard.dll are next to install.bat.
+echo stfmt\ (package folder with __init__.py), settings_dialog.py,
+echo STParserNet.dll and Antlr4.Runtime.Standard.dll are next to install.bat.
 pause
 exit /b 1

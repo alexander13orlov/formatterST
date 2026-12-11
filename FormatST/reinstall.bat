@@ -19,6 +19,8 @@ setlocal EnableDelayedExpansion
 
 rem Known FormatST files in the target dirs (incl. legacy names)
 set "FILES=config.json format.ico format_active.py format_st.py stfmt.py settings_dialog.py dump_not_formatted.py STParserNet.dll Antlr4.Runtime.Standard.dll"
+rem engine package folder (v1.19.0+); also legacy single-file stfmt.py above
+set "DIRS=stfmt"
 
 rem --- 1) every CODESYS installation ---
 for /d %%D in ("C:\Program Files (x86)\CODESYS 3.5*") do (
@@ -52,5 +54,8 @@ rem :clean <dir> - removes all known FormatST files from <dir>
 :clean
 for %%F in (%FILES%) do (
     del /Q "%~1\%%F" >nul 2>&1
+)
+for %%D in (%DIRS%) do (
+    if exist "%~1\%%D" rmdir /S /Q "%~1\%%D" >nul 2>&1
 )
 goto :eof

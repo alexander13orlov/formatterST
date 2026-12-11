@@ -42,6 +42,7 @@ library_element_declaration
 	| function_block_declaration
 	| program_declaration
 	| global_variable_list_declaration
+	| method //Наша правка (v1.18.0, P17): METHOD на верхнем уровне — секции объявлений методов (FB_Exit и т.п.)
   | namespace_declaration
 //	| configuration_declaration
 ;
@@ -178,7 +179,7 @@ generic_type_name
 
 data_type_declaration
 :
-	TYPE (IDENTIFIER COLON type_declaration SEMICOLON)+ END_TYPE
+	TYPE (IDENTIFIER COLON type_declaration SEMICOLON?)+ END_TYPE //Наша правка (v1.18.0, P15): SEMICOLON? — CODESYS допускает END_STRUCT прямо перед END_TYPE
 ;
 
 type_declaration
@@ -187,6 +188,7 @@ type_declaration
 	| string_type_declaration
 	| subrange_spec_init
 	| structure_declaration
+	| union_declaration //Наша правка (v1.18.0, P16): объединения CODESYS
 	| enumerated_specification
 	| reference_specification
 	| pointer_specification
@@ -239,11 +241,12 @@ subrange_bound
 enumerated_specification
 :
 	(LPAREN
-			value+=IDENTIFIER ( ASSIGN integer )?
+			value+=(IDENTIFIER | ON) ( ASSIGN integer )? //Наша правка (v1.18.0, P19): имя 'on' в члене перечисления
 			( COMMA value+=IDENTIFIER
 			  ( ASSIGN integer )?
 			)*
-	 RPAREN)
+	 RPAREN (baseType=non_generic_type_name)? //Наша правка (v1.18.0, P19): базовый тип после закрывающей скобки
+)
 ;
 
 
@@ -290,6 +293,14 @@ structure_declaration
 	STRUCT
 	(ids += name COLON tds += type_declaration SEMICOLON)*
 	END_STRUCT
+;
+
+//Наша правка (v1.18.0, P16): объединения CODESYS — TYPE x : UNION ... END_UNION END_TYPE
+union_declaration
+:
+	UNION
+	(ids += name COLON tds += type_declaration SEMICOLON)*
+	END_UNION
 ;
 
 name : IDENTIFIER;
@@ -339,7 +350,10 @@ identifier_list
 function_declaration
 :
 	FUNCTION identifier=name COLON
-	( returnET=elementary_type_name	| returnID=IDENTIFIER)
+	( returnET=elementary_type_name	| returnID=IDENTIFIER
+	  //Наша правка (v1.18.0, P18): возврат STRING(n) и POINTER TO ...
+	  | string_type_declaration
+	  | pointer_specification)
 	var_decls
 	funcBody END_FUNCTION
 ;
@@ -443,7 +457,10 @@ method
 	(OVERRIDE)?
 	identifier=IDENTIFIER
 	(COLON ( returnET=elementary_type_name
-			| returnID=IDENTIFIER))?
+			| returnID=IDENTIFIER
+			//Наша правка (v1.18.0, P18): возврат STRING(n) и POINTER TO ...
+			| string_type_declaration
+			| pointer_specification))?
 	var_decls
 	body
 	END_METHOD

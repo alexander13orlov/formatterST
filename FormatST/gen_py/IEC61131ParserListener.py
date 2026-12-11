@@ -1,4 +1,4 @@
-# Generated from IEC61131Parser.g4 by ANTLR 4.13.2
+# Generated from C:/Users/a.sokolov/Documents/python/work_projects/formatterST/FormatST/grammar/IEC61131Parser.g4 by ANTLR 4.13.2
 from antlr4 import *
 if "." in __name__:
     from .IEC61131Parser import IEC61131Parser
@@ -419,6 +419,15 @@ class IEC61131ParserListener(ParseTreeListener):
 
     # Exit a parse tree produced by IEC61131Parser#structure_declaration.
     def exitStructure_declaration(self, ctx:IEC61131Parser.Structure_declarationContext):
+        pass
+
+
+    # Enter a parse tree produced by IEC61131Parser#union_declaration.
+    def enterUnion_declaration(self, ctx:IEC61131Parser.Union_declarationContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#union_declaration.
+    def exitUnion_declaration(self, ctx:IEC61131Parser.Union_declarationContext):
         pass
 
 

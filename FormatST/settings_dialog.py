@@ -39,7 +39,7 @@ try:
 except NameError:
     unicode = str  # CPython 3 (самопроверка вне CODESYS)
 
-VERSION = u"1.17.1"
+VERSION = u"1.18.0"
 CONFIG_NAME = u"format_st.cfg"
 
 # каталог этого файла

@@ -291,6 +291,12 @@ END_TYPE
 	E N D '_' T Y P E
 ;
 
+//Наша правка (v1.18.0): UNION / END_UNION — объединения CODESYS
+END_UNION
+:
+	E N D '_' U N I O N
+;
+
 END_VAR
 :
 	E N D '_' V A R
@@ -406,6 +412,12 @@ SINGLE
 STRUCT
 :
 	S T R U C T
+;
+
+//Наша правка (v1.18.0): UNION — объединения CODESYS
+UNION
+:
+	U N I O N
 ;
 
 TASK

@@ -8,7 +8,7 @@
 // </auto-generated>
 //------------------------------------------------------------------------------
 
-// Generated from IEC61131Parser.g4 by ANTLR 4.13.2
+// Generated from C:/Users/a.sokolov/Documents/python/work_projects/formatterST/FormatST/grammar/IEC61131Parser.g4 by ANTLR 4.13.2
 
 // Unreachable code detected
 #pragma warning disable 0162
@@ -312,6 +312,12 @@ public interface IIEC61131ParserVisitor<Result> : IParseTreeVisitor<Result> {
 	/// <param name="context">The parse tree.</param>
 	/// <return>The visitor result.</return>
 	Result VisitStructure_declaration([NotNull] IEC61131Parser.Structure_declarationContext context);
+	/// <summary>
+	/// Visit a parse tree produced by <see cref="IEC61131Parser.union_declaration"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitUnion_declaration([NotNull] IEC61131Parser.Union_declarationContext context);
 	/// <summary>
 	/// Visit a parse tree produced by <see cref="IEC61131Parser.name"/>.
 	/// </summary>

@@ -8,7 +8,7 @@
 // </auto-generated>
 //------------------------------------------------------------------------------
 
-// Generated from IEC61131Parser.g4 by ANTLR 4.13.2
+// Generated from C:/Users/a.sokolov/Documents/python/work_projects/formatterST/FormatST/grammar/IEC61131Parser.g4 by ANTLR 4.13.2
 
 // Unreachable code detected
 #pragma warning disable 0162
@@ -597,6 +597,18 @@ public partial class IEC61131ParserBaseListener : IIEC61131ParserListener {
 	/// </summary>
 	/// <param name="context">The parse tree.</param>
 	public virtual void ExitStructure_declaration([NotNull] IEC61131Parser.Structure_declarationContext context) { }
+	/// <summary>
+	/// Enter a parse tree produced by <see cref="IEC61131Parser.union_declaration"/>.
+	/// <para>The default implementation does nothing.</para>
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	public virtual void EnterUnion_declaration([NotNull] IEC61131Parser.Union_declarationContext context) { }
+	/// <summary>
+	/// Exit a parse tree produced by <see cref="IEC61131Parser.union_declaration"/>.
+	/// <para>The default implementation does nothing.</para>
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	public virtual void ExitUnion_declaration([NotNull] IEC61131Parser.Union_declarationContext context) { }
 	/// <summary>
 	/// Enter a parse tree produced by <see cref="IEC61131Parser.name"/>.
 	/// <para>The default implementation does nothing.</para>

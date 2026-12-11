@@ -78,7 +78,10 @@ IF bError THEN
     iCount := 3;
 END_IF
 """
-out, errs = stfmt.format_text(with_pragma)
+_pragma_st = stfmt.STSettings()
+_pragma_st.keep_breaks = True
+_pragma_st.single_line_if = False
+out, errs = stfmt.format_text(with_pragma, settings=_pragma_st)
 check('verbatim block kept', u'     iCount     :=     2;' in out, repr(out))
 check('rest formatted', u'    iCount := 1;' in out and u'    iCount := 3;' in out,
       repr(out))
@@ -148,24 +151,31 @@ check('re-parse clean', stfmt.parse_errors(out3) == [])
 out4, errs4 = stfmt.format_text(out3, keep_breaks=True, max_line_length=60)
 check('stable with keep_breaks', out4 == out3 and errs4 == [], repr(out4))
 
-print('13) Настройки по умолчанию — как в STweep')
+print('13) Настройки по умолчанию — рабочие настройки пользователя (v1.18.2)')
 st = stfmt.STSettings()
 check('indent 4', st.indent_spaces == 4)
 check('tabs off', st.indent_use_tabs is False)
-check('wrap 150', st.max_line_length == 150)
-check('keep_breaks on', st.keep_breaks is True)
-check('max blank 1', st.max_blank_lines == 1)
+check('wrap 170', st.max_line_length == 170)
+check('keep_breaks off', st.keep_breaks is False)
+check('max blank 0', st.max_blank_lines == 0)
 check('blank after body 1', st.blank_after_body == 1)
-check('blank after multiline 1', st.blank_after_multiline == 1)
+check('blank after multiline 0', st.blank_after_multiline == 0)
 check('keywords upper', st.keywords_upper is True)
 check('space after comma', st.space_after_comma is True)
 check('no space before comma', st.space_before_comma is False)
-check('stack_args_min 200', st.stack_args_min == 200)
-check('align off by default', st.align_assignments is False
+check('stack_args_min 4', st.stack_args_min == 4)
+check('align on by default', st.align_assignments is True
       and st.align_eol_comments is False
       and st.align_var_declarations is True
       and st.align_invocation_params is False
-      and st.align_case_assignments is False)
+      and st.align_case_assignments is True
+      and st.align_case_label_stmt is True
+      and st.align_var_assignments is True)
+check('single_line_if on', st.single_line_if is True
+      and st.single_stmt_on_label_line is True
+      and st.break_at_stmt_boundary is True
+      and st.blank_around_case_labels is True
+      and st.remove_blank_in_var is True)
 
 print('14) Регистр ключевых слов (keywords_upper)')
 out, errs = stfmt.format_text(u'if berror then\nicount := 1;\nend_if')
@@ -208,8 +218,10 @@ check('many args stacked',
       u'FB_ManyArgs(\n    a1,\n' in out and u'a6);' in out, repr(out))
 check('one per line', u'\n    a2,\n' in out and u'\n    a3,\n' in out, repr(out))
 check('few args inline', u'FB_FewArgs(a1, a2, a3);' in out, repr(out))
-# дефолт 200: ничего не перекладывает
-out2, _ = stfmt.format_text(src)
+# дефолт 200: ничего не перекладывает (задан явно: с v1.18.2 дефолт 4)
+st200 = stfmt.STSettings()
+st200.stack_args_min = 200
+out2, _ = stfmt.format_text(src, settings=st200)
 check('default 200 keeps inline',
       u'FB_ManyArgs(a1, a2, a3, a4, a5, a6);' in out2, repr(out2))
 
@@ -227,6 +239,7 @@ check('assignments aligned',
       and u'iMuchLongerName := 2;' in out, repr(out))
 st_eol = stfmt.STSettings()
 st_eol.align_eol_comments = True
+st_eol.align_assignments = False  # проверяем только комментарии
 src2 = (u'iCount := 1; // счётчик\n'
         u'iTotalCount := 2; // сумма\n')
 out2, _ = stfmt.format_text(src2, settings=st_eol)
@@ -287,6 +300,7 @@ _st.keep_breaks = False
 _st.stmt_newline_after_label = False
 _st.align_assignments = True
 _st.indent_spaces = 5
+_st.blank_around_case_labels = False  # регрессия «без пустых в CASE»
 out, errs = stfmt.format_text(_src, settings=_st)
 check('plcprg: no parse errors', errs == [], errs[:2])
 out2, errs2 = stfmt.format_text(out, settings=_st)
@@ -343,8 +357,10 @@ check('pragma in // comment: idempotent', out2 == out, repr(out2))
 # d) текст прагмы в строковом литерале НЕ действует (раньше секция
 #    ломалась: «s := '{FormatST off}';» отключала форматтер)
 src = (u"s := '{FormatST off}';\n"
-       u'iCount := 1;\n')
-out, errs = stfmt.format_text(src)
+       u"iCount := 1;\n")
+_st = stfmt.STSettings()
+_st.align_assignments = False  # смысл теста — прагма, не выравнивание
+out, errs = stfmt.format_text(src, settings=_st)
 check('pragma in string literal: string intact',
       u"s := '{FormatST off}';" in out, repr(out))
 check('pragma in string literal: rest formatted',
@@ -401,6 +417,23 @@ check('legacy pragma in comment: rest formatted',
       u'iCount := 1;' in out and u'iCount := 3;' in out, repr(out))
 
 print('26) Политика пустых строк: авторские строки, минимумы, VAR')
+# Тесты политики рассчитаны на прежние заводские дефолты (keep_breaks=True,
+# max_blank_lines=1, remove_blank_in_var=False, single_line_if=False) —
+# заданы явно, чтобы не зависеть от смены дефолтов в v1.18.2.
+s26 = stfmt.STSettings()
+s26.keep_breaks = True
+s26.max_blank_lines = 1
+s26.remove_blank_in_var = False
+s26.single_line_if = False
+s26.blank_after_multiline = 1
+s26.blank_around_case_labels = False
+s26.single_stmt_on_label_line = False
+s26.break_at_stmt_boundary = False
+s26.align_assignments = False
+s26.align_var_assignments = False
+s26.align_case_assignments = False
+s26.align_case_label_stmt = False
+s26.max_line_length = 150
 BLANK_SRC = (
     u"FUNCTION_BLOCK FB\n"
     u"VAR\n"
@@ -422,7 +455,7 @@ BLANK_SRC = (
 
 # авторские пустые сохраняются (в т.ч. при keep_breaks=True),
 # серии схлопываются до max_blank_lines
-out, errs = stfmt.format_text(BLANK_SRC)
+out, errs = stfmt.format_text(BLANK_SRC, settings=s26)
 check('bl: no errors', errs == [], errs)
 lines = out.split('\n')
 i_a = lines.index(u'        a : INT;')
@@ -436,6 +469,8 @@ check('bl: 2 author blanks collapsed to limit 1',
 
 # remove_blank_in_var: в VAR убирает, в теле оставляет
 s = stfmt.STSettings()
+s.keep_breaks = True
+s.max_blank_lines = 1
 s.remove_blank_in_var = True
 out, errs = stfmt.format_text(BLANK_SRC, settings=s)
 lines = out.split('\n')
@@ -450,6 +485,8 @@ check('bl: remove_blank_in_var: blank in body kept',
 
 # blank_after_body=2 не схлопывается лимитом max_blank_lines=1
 s = stfmt.STSettings()
+s.keep_breaks = True
+s.single_line_if = False
 s.blank_after_body = 2
 out, errs = stfmt.format_text(BLANK_SRC, settings=s)
 lines = out.split('\n')
@@ -461,6 +498,8 @@ check('bl: blank_after_body=2 with limit 1',
 
 # blank_before_body=0
 s = stfmt.STSettings()
+s.keep_breaks = True
+s.single_line_if = False
 s.blank_before_body = 0
 out, errs = stfmt.format_text(BLANK_SRC, settings=s)
 lines = out.split('\n')
@@ -470,6 +509,8 @@ check('bl: blank_before_body=0',
 
 # blank_after_var=0
 s = stfmt.STSettings()
+s.keep_breaks = True
+s.single_line_if = False
 s.blank_after_var = 0
 out, errs = stfmt.format_text(BLANK_SRC, settings=s)
 lines = out.split('\n')
@@ -488,7 +529,7 @@ ML_SRC = (
     u"w := 4;\n"
     u"END_FUNCTION_BLOCK\n"
 )
-out, errs = stfmt.format_text(ML_SRC)
+out, errs = stfmt.format_text(ML_SRC, settings=s26)
 check('bl: ml no errors', errs == [], errs)
 lines = out.split('\n')
 i_end = [i for i, l in enumerate(lines) if l.strip() == u'b := 2);'][0]
@@ -496,8 +537,13 @@ check('bl: blank_after_multiline default 1',
       lines[i_end + 1] == u'' and lines[i_end + 2].strip() == u'w := 4;',
       repr(lines[i_end:i_end + 3]))
 s = stfmt.STSettings()
+s.keep_breaks = True
+s.single_line_if = False
 s.blank_after_multiline = 0
+s.align_var_assignments = False
+s.align_assignments = False
 out, errs = stfmt.format_text(ML_SRC, settings=s)
+print(u'DEBUG ML:', repr(out))
 lines = out.split('\n')
 i_end = [i for i, l in enumerate(lines) if l.strip() == u'b := 2);'][0]
 check('bl: blank_after_multiline=0',
@@ -505,6 +551,8 @@ check('bl: blank_after_multiline=0',
 
 # идемпотентность с нестандартными настройками
 s = stfmt.STSettings()
+s.keep_breaks = True
+s.single_line_if = False
 s.blank_after_body = 2
 s.max_blank_lines = 3
 s.remove_blank_in_var = True
@@ -533,7 +581,7 @@ NEST_SRC = (
     u"a := 4;\n"
     u"END_FUNCTION_BLOCK\n"
 )
-out, errs = stfmt.format_text(NEST_SRC)
+out, errs = stfmt.format_text(NEST_SRC, settings=s26)
 check('bl: nested no errors', errs == [], errs)
 lines = out.split('\n')
 i_ei1 = [i for i, l in enumerate(lines) if l.strip() == u'END_IF'][0]
@@ -547,7 +595,7 @@ check('bl: nested: no blank between END_CASE and outer END_IF',
 check('bl: nested: blank kept between sibling statements',
       lines[i_eif_out + 1] == u'' and lines[i_eif_out + 2] == u'    a := 4;',
       repr(lines[i_eif_out:i_eif_out + 4]))
-o3, _ = stfmt.format_text(out)
+o3, _ = stfmt.format_text(out, settings=s26)
 check('bl: nested idempotent', o3 == out, repr(o3))
 
 # перед вложенным оператором (после THEN) пустая не вставляется,
@@ -566,7 +614,7 @@ NEST2_SRC = (
     u"a := 4;\n"
     u"END_FUNCTION_BLOCK\n"
 )
-out, errs = stfmt.format_text(NEST2_SRC)
+out, errs = stfmt.format_text(NEST2_SRC, settings=s26)
 check('bl: nested2 no errors', errs == [], errs)
 lines = out.split('\n')
 i_then = [i for i, l in enumerate(lines) if l.strip() == u'IF a > 0 THEN'][0]
@@ -595,7 +643,7 @@ NEST3_SRC = (
     u"a := 4;\n"
     u"END_FUNCTION_BLOCK\n"
 )
-out, errs = stfmt.format_text(NEST3_SRC)
+out, errs = stfmt.format_text(NEST3_SRC, settings=s26)
 lines = out.split('\n')
 i_a1 = [i for i, l in enumerate(lines) if l.strip() == u'a := 1;'][0]
 check('bl: author blank at block exit removed',
@@ -614,7 +662,7 @@ REP_SRC = (
     u"a := 4;\n"
     u"END_FUNCTION_BLOCK\n"
 )
-out, errs = stfmt.format_text(REP_SRC)
+out, errs = stfmt.format_text(REP_SRC, settings=s26)
 check('bl: repeat no errors', errs == [], errs)
 lines = out.split('\n')
 i_inc = [i for i, l in enumerate(lines) if l.strip() == u'a := a + 1;'][0]
@@ -625,7 +673,7 @@ check('bl: repeat: no blank before UNTIL',
 check('bl: repeat: blank after block before sibling',
       lines[i_rep + 1] == u'' and lines[i_rep + 2] == u'    a := 4;',
       repr(lines[i_rep:i_rep + 4]))
-o4, _ = stfmt.format_text(out)
+o4, _ = stfmt.format_text(out, settings=s26)
 check('bl: repeat idempotent', o4 == out, repr(o4))
 
 # 26.2 keep_breaks: авторские переносы сохраняются и внутри ветвей
@@ -704,7 +752,7 @@ NC_SRC = (
     u"END_CASE\n"
     u"END_FUNCTION_BLOCK\n"
 )
-out3, errs = stfmt.format_text(NC_SRC)
+out3, errs = stfmt.format_text(NC_SRC, settings=s26)
 check('nc: no errors', errs == [], errs)
 lines = out3.split('\n')
 i_hdr = [i for i, l in enumerate(lines) if l.strip() == u'CASE a OF'][0]
@@ -723,7 +771,7 @@ check('nc: statement after nested CASE in outer branch body',
       ind(lines[i_after]) == ind(lines[i_hdr2]), repr(lines[i_end2:i_after + 1]))
 check('nc: outer ELSE at label level',
       ind(lines[i_els]) == ind(lines[i_hdr]) + 4, repr(lines[i_els - 1:i_els + 2]))
-o6, _ = stfmt.format_text(out3)
+o6, _ = stfmt.format_text(out3, settings=s26)
 check('nc: idempotent', o6 == out3, repr(o6))
 
 # 27. Работоспособность ВСЕХ настроек окна: каждая включается/выключается
@@ -731,6 +779,21 @@ check('nc: idempotent', o6 == out3, repr(o6))
 # сторону. Находятся именно те настройки, которые «ничего не делают».
 def fmt_set(field, value, src):
     s = stfmt.STSettings()
+    # базовая линия теста 27 — прежние дефолты (до v1.18.2), чтобы
+    # проверялось именно действие включаемой настройки
+    s.keep_breaks = True
+    s.max_blank_lines = 1
+    s.single_line_if = False
+    s.single_stmt_on_label_line = False
+    s.remove_blank_in_var = False
+    s.blank_around_case_labels = False
+    s.break_at_stmt_boundary = False
+    s.align_assignments = False
+    s.align_var_assignments = False
+    s.align_case_assignments = False
+    s.align_case_label_stmt = False
+    s.max_line_length = 150
+    s.stack_args_min = 200
     setattr(s, field, value)
     kw = {}
     if field == 'fix_encoding':
@@ -879,6 +942,7 @@ check('st: space_after_colon',
 SRC = u"CASE a OF\n    1: b := 3;\nEND_CASE\n"
 s = stfmt.STSettings()
 s.keep_breaks = False
+s.single_stmt_on_label_line = False
 s.stmt_newline_after_label = True
 o_lab, e_lab = stfmt.format_text(SRC, settings=s)
 s.stmt_newline_after_label = False
@@ -1017,9 +1081,7 @@ check('st: align_case_assignments',
       o_al != o_na and c_al == [21, 21, 10] and c_na == [10, 21, 10],
       repr((o_al, o_na)))
 # идемпотентность: повторный прогон с той же настройкой не меняет текст
-s_al = stfmt.STSettings()
-s_al.align_case_assignments = True
-o_al2, _e = stfmt.format_text(o_al, settings=s_al)
+o_al2 = fmt_set('align_case_assignments', True, o_al)
 check('st: align_case_assignments idempotent', o_al2 == o_al,
       repr((o_al, o_al2)))
 
@@ -1098,11 +1160,15 @@ check('27.33 off: no blanks around labels',
 # идемпотентность: авторская пустая между метками не сохраняется
 # (как и раньше), вставленная настройкой — остаётся одна
 s_b = stfmt.STSettings()
+s_b.keep_breaks = True
+s_b.single_stmt_on_label_line = False
 s_b.blank_around_case_labels = True
 o_b2, _e = stfmt.format_text(o_b1, settings=s_b)
 check('27.33 idempotent', o_b2 == o_b1, repr((o_b1, o_b2)))
 # лимит «пустых подряд» не убирает вставленную (keep_breaks вкл, max=0)
 s_b0 = stfmt.STSettings()
+s_b0.keep_breaks = True
+s_b0.single_stmt_on_label_line = False
 s_b0.blank_around_case_labels = True
 s_b0.max_blank_lines = 0
 o_b3, _e = stfmt.format_text(BLK_SRC, settings=s_b0)
@@ -1132,6 +1198,7 @@ o_l1, e_l1 = stfmt.format_text(LAL_SRC, settings=s_lx)
 s_ly = stfmt.STSettings()
 s_ly.single_stmt_on_label_line = True
 s_ly.case_uniform_labels = False
+s_ly.align_case_label_stmt = False   # «off»-прогон
 o_l0, e_l0 = stfmt.format_text(LAL_SRC, settings=s_ly)
 assert e_l1 == [] and e_l0 == []
 ll1 = o_l1.split('\n')
@@ -1213,6 +1280,8 @@ check('28.2 idempotent', o_u2 == o_u1, repr((o_u1, o_u2)))
 # авторские пустые не сохраняются вовсе (лимит не нужен)
 BL3_SRC = u"x := 1;\n\n\n\ny := 2;\n"
 s_k1 = stfmt.STSettings()   # keep_breaks=True, max_blank_lines=1 (дефолты)
+s_k1.keep_breaks = True     # с v1.18.2 заводской дефолт False — задаём явно
+s_k1.max_blank_lines = 1    # с v1.18.2 заводской дефолт 0 — задаём явно
 o_k1, e_k1 = stfmt.format_text(BL3_SRC, settings=s_k1)
 check('27.35 keep+max1: run collapsed to 1',
       e_k1 == [] and o_k1 == u'x := 1;\n\ny := 2;', repr(o_k1))
@@ -1285,6 +1354,7 @@ IFIN_CASE = (u"CASE x OF\n"
              u"END_CASE\n")
 s38 = stfmt.STSettings()
 s38.keep_breaks = False
+s38.single_stmt_on_label_line = False
 out38, e38 = stfmt.format_text(IFIN_CASE, settings=s38)
 check('27.38 semicolons break inside IF body of a CASE branch',
       e38 == []
@@ -1327,6 +1397,7 @@ s39b = stfmt.STSettings()
 s39b.keep_breaks = False
 s39b.max_line_length = 40
 s39b.stmts_one_per_line = False
+s39b.break_at_stmt_boundary = False
 out39b, e39b = stfmt.format_text(BSB, settings=s39b)
 check('27.39 off: mid-statement wrap (both stmts on first line)',
       e39b == []

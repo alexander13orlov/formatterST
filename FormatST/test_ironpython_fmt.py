@@ -10,6 +10,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import stfmt
 
+def _old():
+    """Базовая линия прежних заводских дефолтов (до v1.18.2)."""
+    s = stfmt.STSettings()
+    s.keep_breaks = True
+    s.max_blank_lines = 1
+    s.single_line_if = False
+    s.single_stmt_on_label_line = False
+    s.blank_around_case_labels = False
+    s.remove_blank_in_var = False
+    s.break_at_stmt_boundary = False
+    s.align_assignments = False
+    s.align_var_assignments = False
+    s.align_case_assignments = False
+    s.align_case_label_stmt = False
+    s.max_line_length = 150
+    s.stack_args_min = 200
+    return s
+
 FAILS = []
 N = [0]
 
@@ -25,7 +43,7 @@ def check(name, got, want):
 
 # 1. обычное форматирование
 got = stfmt.format_text(
-    u'IF bError THEN\niCount:=iCount+1;\nEND_IF\n')
+    u'IF bError THEN\niCount:=iCount+1;\nEND_IF\n', settings=_old())
 check('indent', got[0],
       u'IF bError THEN\n    iCount := iCount + 1;\nEND_IF')
 check('no errors', got[1], [])
@@ -36,7 +54,8 @@ check('no errors', got[1], [])
 #  с 1.10.0: пустые только между соседями на одном уровне —
 #  на границе вложенности (DO/END_FOR) их нет; ELSE — на уровне меток)
 got = stfmt.format_text(
-    u'FOR i:=1 TO 10 DO\nCASE x OF\n1: y:=1;\nELSE y:=2;\nEND_CASE;\nEND_FOR\n')
+    u'FOR i:=1 TO 10 DO\nCASE x OF\n1: y:=1;\nELSE y:=2;\nEND_CASE;\nEND_FOR\n',
+    settings=_old())
 check('nested', got[0],
       u'FOR i := 1 TO 10 DO\n'
       u'    CASE x OF\n'

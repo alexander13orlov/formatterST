@@ -1125,9 +1125,12 @@ LAL_SRC = (u"CASE cmd OF\n"
 s_lx = stfmt.STSettings()
 s_lx.align_case_label_stmt = True
 s_lx.single_stmt_on_label_line = True
+s_lx.case_uniform_labels = False   # в этом CASE есть многострочная ветвь:
+                                   # без отключения 28.2 подавит склейку
 o_l1, e_l1 = stfmt.format_text(LAL_SRC, settings=s_lx)
 s_ly = stfmt.STSettings()
 s_ly.single_stmt_on_label_line = True
+s_ly.case_uniform_labels = False
 o_l0, e_l0 = stfmt.format_text(LAL_SRC, settings=s_ly)
 assert e_l1 == [] and e_l0 == []
 ll1 = o_l1.split('\n')
@@ -1142,8 +1145,68 @@ check('27.34 off: no alignment', o_l0 != o_l1, repr((o_l0, o_l1)))
 s_l = stfmt.STSettings()
 s_l.align_case_label_stmt = True
 s_l.single_stmt_on_label_line = True
+s_l.case_uniform_labels = False
 o_l2, _e = stfmt.format_text(o_l1, settings=s_l)
 check('27.34 idempotent', o_l2 == o_l1, repr((o_l1, o_l2)))
+
+# 28.1 «вшитая логика» CASE: тело ветви, не влезающее на строку с меткой,
+# всегда начинается со следующей строки и с отступом относительно метки
+# (без настройки single_stmt_on_label_line — режим склейки ветви)
+ML_SRC = (u"CASE MB_Request_.command OF\n"
+          u"    control_commands.power_up:\n"
+          u"        sysmem.SysMemCpy(ADR(factory_num), ADR(MB_Request_.data), 20);\n"
+          u"        test_state := MB_Request_.command;\n"
+          u"        xReadCsv := TRUE;\n"
+          u"    control_commands.set_AI_point:\n"
+          u"        sysmem.SysMemCpy(ADR(point_), ADR(MB_Request_.data), SIZEOF(point_));\n"
+          u"        test_state := MB_Request_.command;\n"
+          u"END_CASE\n")
+s_ml = stfmt.STSettings()
+s_ml.keep_breaks = False
+s_ml.stmts_one_per_line = False
+s_ml.stmt_newline_after_label = False
+s_ml.single_stmt_on_label_line = False
+o_ml, e_ml = stfmt.format_text(ML_SRC, settings=s_ml)
+assert e_ml == [], e_ml
+ml = o_ml.split('\n')
+_ml_lbl = [i for i, l in enumerate(ml)
+           if l.strip().startswith(u'control_commands.')][0]
+check('28.1 label line has only the label',
+      ml[_ml_lbl].strip().endswith(u':'), repr(o_ml))
+check('28.1 body deeper than label and on next line',
+      ml[_ml_lbl + 1].strip().startswith(u'sysmem.SysMemCpy')
+      and (len(ml[_ml_lbl + 1]) - len(ml[_ml_lbl + 1].lstrip()))
+      > (len(ml[_ml_lbl]) - len(ml[_ml_lbl].lstrip())), repr(o_ml))
+o_ml2, _e = stfmt.format_text(o_ml, settings=s_ml)
+check('28.1 idempotent', o_ml2 == o_ml, repr((o_ml, o_ml2)))
+
+# 28.2 case_uniform_labels: если в CASE есть многострочная ветвь,
+# «одиночный оператор на одной строке с меткой» в этом CASE не действует
+UNI_SRC = (u"CASE cmd OF\n"
+           u"    a: x := 1;\n"
+           u"    control_commands.some_very_long_label_name_here_to_make_it_wrap:\n"
+           u"        sysmem.SysMemCpy(ADR(factory_num), ADR(MB_Request_.data), 20);\n"
+           u"        test_state := MB_Request_.command;\n"
+           u"    b: y := 2;\n"
+           u"END_CASE\n")
+s_u1 = stfmt.STSettings()
+s_u1.single_stmt_on_label_line = True
+s_u1.keep_breaks = False
+s_u1.case_uniform_labels = True
+o_u1, e_u1 = stfmt.format_text(UNI_SRC, settings=s_u1)
+assert e_u1 == [], e_u1
+check('28.2 on: no glued statements in CASE with multiline branch',
+      u'a: x := 1;' not in o_u1 and u'b: y := 2;' not in o_u1
+      and u'    a:' in o_u1 and u'    b:' in o_u1, repr(o_u1))
+s_u0 = stfmt.STSettings()
+s_u0.single_stmt_on_label_line = True
+s_u0.keep_breaks = False
+s_u0.case_uniform_labels = False
+o_u0, e_u0 = stfmt.format_text(UNI_SRC, settings=s_u0)
+check('28.2 off: short labels keep glued statements',
+      u'a: x := 1;' in o_u0 and u'b: y := 2;' in o_u0, repr(o_u0))
+o_u2, _e = stfmt.format_text(o_u1, settings=s_u1)
+check('28.2 idempotent', o_u2 == o_u1, repr((o_u1, o_u2)))
 
 # 27.35 max_blank_lines работает только при keep_breaks: без него
 # авторские пустые не сохраняются вовсе (лимит не нужен)

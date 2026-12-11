@@ -245,6 +245,11 @@ class STSettings(object):
         self.stmt_newline_after_label = True  # оператор ветви CASE — с новой строки
         self.single_stmt_on_label_line = False  # одиночный оператор ветви
                                               # CASE — на строке с меткой
+        self.case_uniform_labels = True  # если хотя бы одна ветвь CASE
+                                         # занимает больше одной строки,
+                                         # «одиночный оператор на строке
+                                         # с меткой» в этом CASE (только
+                                         # на его уровне) не применяется
         self.stmts_one_per_line = True      # каждый оператор — на своей
                                             # строке (при выключенном
                                             # keep_breaks; при keep_breaks
@@ -326,6 +331,90 @@ def _branch_single_stmt(real, start):
         if depth == 0:
             seen = True
     return stmts == 1
+
+
+# токены, которые приклеиваются к предыдущему без пробела
+# (для оценки длины строки)
+_GLUE_BEFORE = (u')', u',', u'.', u'..', u']', u'^', u':', u';', u'(')
+
+
+def _branch_scan(real, start):
+    """Оценка ветви CASE от токена start до конца ветви (следующая метка /
+    ELSE / END_CASE того же CASE, вложенность блоков учитывается).
+
+    real — список токенов (type, text, line_start, line_end).
+    Возвращает (end, length, author_break): end — индекс первого токена
+    ЗА ветвью; length — оценка длины текста тела одной строкой (символы,
+    включая пробелы между токенами); author_break — в теле есть
+    авторский перенос строки (строка токена больше конца строки
+    предыдущего).
+    """
+    length = 0
+    author_break = False
+    depth = 0
+    prev_end = None
+    i = start
+    n = len(real)
+    while i < n:
+        ttype, ttext, tline, tline_end = real[i]
+        up = ttext.upper()
+        if depth == 0 and (up in (u'ELSE', u'END_CASE')
+                           or ttext == u':'
+                           or (i + 1 < n and real[i + 1][1] == u':')):
+            break  # начало следующей метки (её первый токен перед ':')
+        if prev_end is not None and tline > prev_end:
+            author_break = True
+        prev_end = tline_end
+        if up in (u'IF', u'CASE', u'FOR', u'WHILE', u'REPEAT'):
+            depth += 1
+        elif up in (u'END_IF', u'END_CASE', u'END_FOR', u'END_WHILE',
+                    u'END_REPEAT'):
+            if depth > 0:
+                depth -= 1
+        if length and ttext not in _GLUE_BEFORE:
+            length += 1
+        length += len(ttext)
+        i += 1
+    return i, length, author_break
+
+
+def _case_branches_multi(real, of_idx, s, label_indent_len):
+    """Есть ли в CASE (заголовок — токен of_idx) хотя бы одна ветвь,
+    занимающая больше одной строки при текущих настройках: в теле есть
+    авторский перенос, который будет сохранён (keep_breaks, либо
+    выключен «каждый оператор на своей строке»), либо тело не влезает
+    в max_line_length на строке с меткой. Для case_uniform_labels."""
+    i = of_idx + 1
+    n = len(real)
+    depth = 0
+    lbl_len = 0     # длина текста метки (токенов от конца прошлой ветви)
+    while i < n:
+        ttype, ttext, _ls, _le = real[i]
+        up = ttext.upper()
+        if depth == 0 and up == u'END_CASE':
+            break
+        if depth == 0 and (up == u'ELSE' or ttext == u':'):
+            b_end, b_len, b_break = _branch_scan(real, i + 1)
+            if b_len and ((b_break and (s.keep_breaks
+                                        or not s.stmts_one_per_line))
+                          or (s.max_line_length
+                              and label_indent_len + lbl_len + 1 + b_len
+                              > s.max_line_length)):
+                return True
+            i = b_end
+            lbl_len = 0
+            continue
+        if lbl_len and ttext not in _GLUE_BEFORE:
+            lbl_len += 1
+        lbl_len += len(ttext)
+        if up in (u'IF', u'CASE', u'FOR', u'WHILE', u'REPEAT'):
+            depth += 1
+        elif up in (u'END_IF', u'END_CASE', u'END_FOR', u'END_WHILE',
+                    u'END_REPEAT'):
+            if depth > 0:
+                depth -= 1
+        i += 1
+    return False
 
 
 # --- исправление кодировки (порт из FormatST v1.2.2) ------------------------
@@ -891,6 +980,9 @@ class Formatter(object):
         case_lbl_seen = []   # к каждому открытому CASE (параллельно
                              # case_hdr): видена ли уже хотя бы одна метка
                              # (для пустой строки между метками)
+        case_join_bad = []   # к каждому открытому CASE (параллельно
+                             # case_hdr): есть ли в нём многострочная
+                             # ветвь (для case_uniform_labels)
         pending_else = [False]  # ELSE ветви CASE: тело глубже после его строки
         branch_join = [False]  # операторы ветви CASE пишутся в одну строку
         label_join_next = [False]  # следующий авторский перенос после
@@ -1205,6 +1297,8 @@ class Formatter(object):
                     popped_hdr = case_hdr.pop()
                     if case_lbl_seen:
                         case_lbl_seen.pop()
+                    if case_join_bad:
+                        case_join_bad.pop()
                     branch_wrap[0] = (popped_hdr - len(stack)
                                       - wrap_depth[0])
                     pending_else[0] = False
@@ -1243,6 +1337,12 @@ class Formatter(object):
             if name == 'OF' and case_active():
                 cur.append(ttext)
                 flush()
+                # предрасчёт: есть ли в этом CASE многострочная ветвь
+                # (для «Единый стиль меток CASE»); отступ меток — на
+                # уровень глубже строки заголовка
+                case_join_bad.append(_case_branches_multi(
+                    real, idx, s,
+                    len(self._indent(len(stack) + 1))))
                 # заголовок CASE закончился — метки начинаются с чистого листа
                 stmt_first_out[0] = None
                 stmt_started[0] = False
@@ -1355,31 +1455,47 @@ class Formatter(object):
                         cur[-1] += u':'
                     else:
                         cur.append(u':')
-                    # Одиночный оператор ветви + «одиночный оператор на одной
-                    # строке с меткой» — склеиваем; при keep_breaks — только
-                    # если автор сам записал его в строку с меткой (его
-                    # перенос не ломаем)
+                    # Оценка ветви: займёт ли тело больше одной строки.
+                    # «Вшитая логика»: если да — тело всегда начинается
+                    # со следующей строки (отступ относительно метки даёт
+                    # branch_wrap+1), к метке не приклеивается.
+                    _b_end, _b_len, _b_break = _branch_scan(real, idx + 1)
+                    _line_ind = len(self._indent(len(stack) + wrap_depth[0]
+                                                 + branch_wrap[0]))
+                    b_multi = ((_b_break and (s.keep_breaks
+                                              or not s.stmts_one_per_line))
+                               or (limit and _line_ind + len(u' '.join(cur))
+                                   + 1 + _b_len > limit))
+                    # «Единый стиль меток CASE»: если хоть одна ветвь
+                    # этого CASE многострочная, «одиночный оператор на
+                    # строке с меткой» в этом CASE не применяется
+                    case_bad = (case_join_bad[-1]
+                                if (s.case_uniform_labels and case_join_bad)
+                                else False)
                     if (s.single_stmt_on_label_line
+                            and not case_bad
+                            and not b_multi
                             and _branch_single_stmt(real, idx + 1)
                             and (not s.keep_breaks
                                  or len(real) <= idx + 1
                                  or real[idx + 1][2] == tline)):
                         branch_join[0] = True
                         label_join_next[0] = True
-                    elif s.stmt_newline_after_label or s.keep_breaks:
-                        # Метка — на своей строке: «с новой строки» включено,
-                        # либо keep_breaks (авторская раскладка тела
-                        # сохраняется, но метка с несколькими операторами
-                        # в одну строку не склеивается — нечитабельно)
+                    elif s.stmt_newline_after_label or s.keep_breaks \
+                            or b_multi:
+                        # Метка — на своей строке: «с новой строки»
+                        # включено, keep_breaks, либо тело ветви не
+                        # влезает на строку с меткой (вшитая логика)
                         flush()
                         # тело ветви CASE — на уровень глубже метки
                         branch_wrap[0] += 1
                         label_stmt[0] = True
                         label_line[0] = tline
                     else:
-                        # «с новой строки» и keep_breaks выключены:
-                        # операторы ветви пишутся в одну строку (с переносом
-                        # по лимиту и доп. отступом продолжения)
+                        # «с новой строки» и keep_breaks выключены, тело
+                        # однострочное: операторы ветви пишутся в одну
+                        # строку (с переносом по лимиту и доп. отступом
+                        # продолжения)
                         branch_join[0] = True
                 elif cur and not s.space_before_colon:
                     cur[-1] += u':'

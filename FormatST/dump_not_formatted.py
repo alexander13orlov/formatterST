@@ -123,7 +123,21 @@ def main():
               u"dump_not_formatted.py. Запуск из обычной консоли невозможен "
               u"(объект projects предоставляет CODESYS).")
         return
-    _echo(u"project = %s" % project.stPath)
+    # у ScriptProject нет stPath; безопасно пробуем известные атрибуты
+    _ppath = None
+    for _attr in (u'path', u'stPath', u'file_name'):
+        try:
+            _ppath = getattr(project, _attr, None)
+        except Exception:
+            _ppath = None
+        if _ppath:
+            break
+    if not _ppath:
+        try:
+            _ppath = project.get_name()
+        except Exception:
+            _ppath = u'<путь проекта недоступен>'
+    _echo(u"project = %s" % _ppath)
 
     # настройки — те же, что у format_active ([engine] из cfg)
     settings = _sd.settings_from_cfg()

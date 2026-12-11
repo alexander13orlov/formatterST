@@ -39,7 +39,7 @@ try:
 except NameError:
     unicode = str  # CPython 3 (самопроверка вне CODESYS)
 
-VERSION = u"1.16.1"
+VERSION = u"1.17.0"
 CONFIG_NAME = u"format_st.cfg"
 
 # каталог этого файла
@@ -77,6 +77,7 @@ SETTING_KEYS = [
     (u"space_after_colon",      u"space_after_colon",      bool, u"пробел после ':' в объявлениях"),
     (u"stmt_newline_after_label", u"stmt_newline_after_label", bool, u"оператор ветви CASE — с новой строки после метки"),
     (u"single_stmt_on_label_line", u"single_stmt_on_label_line", bool, u"одиночный оператор ветви CASE — на строке с меткой"),
+    (u"case_uniform_labels", u"case_uniform_labels", bool, u"если ветвь CASE многострочная — «одиночный оператор на строке с меткой» в этом CASE не применяется"),
     (u"single_line_if",         u"single_line_if",         bool, u"IF с одним оператором в ветви — в одну строку (если влезает)"),
     (u"stack_args_min",         u"stack_args_min",         int,  u"аргументов вызова, начиная с которого их пишут столбиком"),
     (u"align_assignments",      u"align_assignments",      bool, u"выравнивать присваивания по ':='"),
@@ -543,6 +544,7 @@ def run_dialog(owner=None):
             u"space_after_colon": u"Пробел после ':' в объявлениях: «x : INT».",
             u"stmt_newline_after_label": u"После метки ветви CASE оператор печатается с новой строки (иначе — операторы ветви в одну строку с меткой: «1: x := 1;»). Не действует при включённом «Сохранять авторские переносы»: метка всегда остаётся на своей строке, а раскладка операторов — как у автора (чекбокс блокируется).",
             u"single_stmt_on_label_line": u"Если после метки CASE идёт ровно один оператор (включая блок IF/CASE/FOR/WHILE/REPEAT) — печатать его на строке с меткой («1: x := 1;»), даже при включённом «Первый оператор после метки CASE — с новой строки». Ветви с несколькими операторами — не затрагиваются. Не действует при включённом «Сохранять авторские переносы»: авторский перенос одиночного оператора сохраняется (чекбокс блокируется).",
+            u"case_uniform_labels": u"Если при текущих настройках хотя бы одна ветвь CASE занимает больше одной строки, то «Одиночный оператор на одной строке с меткой» в этом CASE (только на его уровне) не применяется: все метки остаются на своих строках — единый стиль внутри CASE. Вложенные CASE не затрагиваются.",
             u"stack_args_min": u"Число аргументов функции/ФБ, начиная с которого надо расставлять их в столбик: каждый аргумент — на своей строке, первый — со строки после '('. По умолчанию 200 — фактически никогда.",
             u"align_assignments": u"Выравнивать подряд идущие присваивания в столбик по ':='.",
             u"align_eol_comments": u"Выравнивать хвостовые комментарии '// ...' подряд идущих строк в один столбец.",
@@ -573,7 +575,7 @@ def run_dialog(owner=None):
             form = Form()
             form.Text = (u"Настройки FormatST v%s   [движок: %s]"
                          % (VERSION, getattr(stfmt, u"__file__", u"?")))
-            form.ClientSize = Size(1160, 956)
+            form.ClientSize = Size(1160, 986)
             form.FormBorderStyle = FormBorderStyle.Sizable
             form.StartPosition = FormStartPosition.CenterScreen
             form.TopMost = True
@@ -708,15 +710,18 @@ def run_dialog(owner=None):
                      u"перенос на границе операторов (после ';')",
                      300, 164, 260)
 
-            g3 = group(u"Операторы", LX, 620, GW, 136)
+            g3 = group(u"Операторы", LX, 620, GW, 166)
             add_bool(g3, u"single_line_if", u"Простой IF — в одну строку", 10, 24, 200)
             add_bool(g3, u"keywords_upper", u"Ключевые слова ВЕРХНИМ регистром", 300, 24, 250)
             add_bool(g3, u"stmt_newline_after_label", u"Первый оператор после метки CASE — с новой строки", 10, 52, 540)
             add_bool(g3, u"single_stmt_on_label_line", u"Одиночный оператор на одной строке с меткой", 10, 82, 540)
+            add_bool(g3, u"case_uniform_labels",
+                     u"Единый стиль меток CASE (если есть многострочная ветвь)",
+                     10, 110, 540)
             add_bool(g3, u"stmts_one_per_line",
-                     u"Каждый оператор — на своей строке", 10, 110, 300)
+                     u"Каждый оператор — на своей строке", 10, 138, 300)
 
-            g4 = group(u"Групповые элементы", LX, 762, GW, 80)
+            g4 = group(u"Групповые элементы", LX, 792, GW, 80)
             add_int(g4, u"stack_args_min", u"Аргументы функции в столбик, если их не менее:", 10, 24, 330, 2, 1000)
             add_int(g4, u"stack_array_min", u"Элементы массива в столбик, если их не менее:", 10, 52, 330, 0, 1000)
 
@@ -1090,7 +1095,7 @@ def run_dialog(owner=None):
             # секциями [preset:Имя]: можно создать (вписать имя,
             # «Сохранить пресет»), применить (выбором из списка),
             # перезаписать и удалить.
-            g7 = group(u"Преднастройки", LX, 820, GW, 90)
+            g7 = group(u"Преднастройки", LX, 850, GW, 90)
             lbl_pre = Label()
             lbl_pre.Text = u"Пресет:"
             lbl_pre.SetBounds(10, 26, 60, 20)

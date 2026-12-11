@@ -333,6 +333,43 @@ def _branch_single_stmt(real, start):
     return stmts == 1
 
 
+def _branch_stmt_count(real, start):
+    """Сколько операторов в ветви CASE от токена start до следующей
+    метки / ELSE / END_CASE (блок-оператор IF/CASE/FOR/WHILE/REPEAT
+    считается одним; счёт — как в _branch_single_stmt)."""
+    depth = 0
+    stmts = 0
+    seen = False
+    for ttype, ttext, _ls, _le in real[start:]:
+        up = ttext.upper()
+        if depth == 0:
+            if up in (u'ELSE', u'END_CASE'):
+                break
+            if ttext == u':':
+                break  # следующая метка
+        if up in (u'IF', u'CASE', u'FOR', u'WHILE', u'REPEAT'):
+            depth += 1
+            if depth == 1:
+                seen = True
+            continue
+        if up in (u'END_IF', u'END_CASE', u'END_FOR', u'END_WHILE',
+                  u'END_REPEAT'):
+            depth -= 1
+            if depth == 0:
+                stmts += 1
+                seen = False
+            continue
+        if _NAME_TO_TYPE.get(ttype) == 'SEMICOLON':
+            if depth == 0:
+                if seen:
+                    stmts += 1
+                    seen = False
+            continue
+        if depth == 0:
+            seen = True
+    return stmts
+
+
 # токены, которые приклеиваются к предыдущему без пробела
 # (для оценки длины строки)
 _GLUE_BEFORE = (u')', u',', u'.', u'..', u']', u'^', u':', u';', u'(')
@@ -395,6 +432,12 @@ def _case_branches_multi(real, of_idx, s, label_indent_len):
             break
         if depth == 0 and (up == u'ELSE' or ttext == u':'):
             b_end, b_len, b_break = _branch_scan(real, i + 1)
+            if (b_len and (s.stmt_newline_after_label or s.keep_breaks)
+                    and _branch_stmt_count(real, i + 1) > 1):
+                # в ветви несколько операторов: при stmts_one_per_line
+                # каждый уйдёт на свою строку — ветвь многострочная
+                # (для «Единый стиль меток CASE»)
+                return True
             if b_len and ((b_break and (s.keep_breaks
                                         or not s.stmts_one_per_line))
                           or (s.max_line_length
@@ -1490,8 +1533,8 @@ class Formatter(object):
                                  or real[idx + 1][2] == tline)):
                         branch_join[0] = True
                         label_join_next[0] = True
-                    elif s.stmt_newline_after_label or s.keep_breaks \
-                            or b_multi:
+                    elif (s.stmt_newline_after_label or s.keep_breaks \
+                            or b_multi or case_bad):
                         # Метка — на своей строке: «с новой строки»
                         # включено, keep_breaks, либо тело ветви не
                         # влезает на строку с меткой (вшитая логика)

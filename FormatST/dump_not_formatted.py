@@ -148,6 +148,8 @@ def main():
               settings.align_case_label_stmt))
 
     # каталог вывода
+    import clr
+    clr.AddReference(u"System.Windows.Forms")  # иначе «No module named Forms»
     from System.Windows.Forms import (FolderBrowserDialog,
                                       MessageBox, MessageBoxButtons,
                                       MessageBoxIcon)

@@ -901,9 +901,10 @@ s.single_stmt_on_label_line = True
 o_s1, e_s1 = stfmt.format_text(SRC, settings=s)
 s.single_stmt_on_label_line = False
 o_s0, e_s0 = stfmt.format_text(SRC, settings=s)
-check('st: single_stmt_on_label_line True (одиночный — в строку с меткой)',
-      e_s1 == [] and u'1: b := 3;' in o_s1
-      and u'2:' in [l.strip() for l in o_s1.split('\n')],
+check('st: single_stmt_on_label_line True (в CASE с многострочной '
+      'ветвью склеек нет — единый стиль)',
+      e_s1 == [] and u'1: b := 3;' not in o_s1
+      and u'1:' in [l.strip() for l in o_s1.split('\n')],
       repr(o_s1))
 check('st: single_stmt_on_label_line False (операторы — с новой строки)',
       e_s0 == []

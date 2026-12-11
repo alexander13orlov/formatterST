@@ -21,6 +21,8 @@ rem --- sanity check: source files present ---
 if not exist "%SRC%config.json"             goto :err
 if not exist "%SRC%format.ico"              goto :err
 if not exist "%SRC%format_active.py"        goto :err
+if not exist "%SRC%stfmt_codedys.py"        goto :err
+if not exist "%SRC%stfmt_ui.py"             goto :err
 if not exist "%SRC%stfmt\__init__.py"       goto :err
 if not exist "%SRC%settings_dialog.py"      goto :err
 if not exist "%SRC%STParserNet.dll"         goto :err
@@ -44,6 +46,8 @@ rem --- 3) ScriptDir: Tools - Scripting - Scripts menu (SP9 and later) ---
 set "SD=%LocalAppData%\CODESYS\ScriptDir"
 if not exist "!SD!" mkdir "!SD!"
 copy /Y "%SRC%format_active.py"   "!SD!\" >nul || goto :err
+copy /Y "%SRC%stfmt_codedys.py"   "!SD!\" >nul || goto :err
+copy /Y "%SRC%stfmt_ui.py"        "!SD!\" >nul || goto :err
 xcopy /E /I /Y "%SRC%stfmt"       "!SD!\stfmt\" >nul || goto :err
 copy /Y "%SRC%settings_dialog.py" "!SD!\" >nul || goto :err
 call :dll "!SD!"
@@ -57,7 +61,8 @@ echo Alternative: Tools - Scripting - Scripts - format_active.py
 echo.
 echo NOTE: the engine is the package folder stfmt\ (with __init__.py);
 echo it loads the ANTLR parser DLLs from the folder ABOVE stfmt\ —
-echo keep format_active.py, stfmt\, settings_dialog.py and the two DLLs together.
+echo keep format_active.py, stfmt_codedys.py, stfmt_ui.py, stfmt\,
+echo settings_dialog.py and the two DLLs together.
 pause
 goto :eof
 
@@ -67,6 +72,8 @@ if not exist "%~1" mkdir "%~1"
 copy /Y "%SRC%config.json"      "%~1\" >nul || goto :err
 copy /Y "%SRC%format.ico"       "%~1\" >nul || goto :err
 copy /Y "%SRC%format_active.py" "%~1\" >nul || goto :err
+copy /Y "%SRC%stfmt_codedys.py" "%~1\" >nul || goto :err
+copy /Y "%SRC%stfmt_ui.py"      "%~1\" >nul || goto :err
 xcopy /E /I /Y "%SRC%stfmt"     "%~1\stfmt\" >nul || goto :err
 copy /Y "%SRC%settings_dialog.py" "%~1\" >nul || goto :err
 call :dll "%~1"

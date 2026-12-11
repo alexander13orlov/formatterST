@@ -113,7 +113,9 @@
 
 | Файл | Обязателен | Роль |
 |---|---|---|
-| `format_active.py` | да | Точка входа: диалог выбора POU, работа с проектом, резервная копия |
+| `format_active.py` | да | Точка входа: `main()`, настройки-алиасы, обёртка `ask_pou_name` |
+| `stfmt_codedys.py` | да | Конфигурация (cfg/лог), API CODESYS, сессия-прогон, резервные копии, форматирование секций |
+| `stfmt_ui.py` | да | Диалог выбора объектов (`ask_pou_name`) |
 | `stfmt\` (пакет) | да | Движок: ANTLR4-парсер + форматтер + журнал (см. «Структура кода») |
 | `settings_dialog.py` | да | Окно настроек (кнопка «Настройки…») |
 | `STParserNet.dll`, `Antlr4.Runtime.Standard.dll` | да | Сборка парсера (.NET) и среда выполнения ANTLR4 |
@@ -160,18 +162,19 @@
 | `formatter.py` | класс `Formatter` — ядро: отступы, пробелы, регистр слов, переносы, длинные строки, выравнивания, CASE |
 | `format_text.py` | публичная точка входа: предобработка → токены → проверка → форматтер → round-trip |
 
-**`format_active.py` — обёртка для CODESYS** (WinForms-диалог + API проекта;
-работает в процессе CODESYS):
+**Обёртка для CODESYS — три модуля** (работают в процессе CODESYS):
+`format_active.py` (точка входа), `stfmt_codedys.py` (конфигурация + API),
+`stfmt_ui.py` (диалог):
 
-| Блок | Назначение |
+| Модуль / блок | Назначение |
 |---|---|
-| конфигурация | `format_st.cfg` (INI), каталог настроек, лог |
-| API CODESYS | перечисление текстовых объектов (`iter_textual_objects`) |
-| диалог `ask_pou_name` | список объектов, категория, поиск, меню, журнал; отдельный STA-поток |
-| сессия | `_pump_session`: форматирование делает основной поток (API проекта недоступен из диалогового) |
-| бэкап/restore | резервная копия исходных текстов, восстановление |
-| diff | трассировка «было/стало» |
-| `format_one` / `format_all` / `main` | точки входа |
+| `format_active.py` | `main()`, алиасы публичных имён, обёртка `ask_pou_name` (синхронизирует `SCREENSHOT_PATH`) |
+| `stfmt_codedys.py` | `format_st.cfg` (INI), каталог настроек, лог, загрузка движка и настроек `[engine]` |
+| `stfmt_codedys.py` | API CODESYS: `iter_textual_objects`, `obj_path` |
+| `stfmt_ui.py` | диалог `ask_pou_name`: список объектов, категория, поиск, меню, журнал; отдельный STA-поток |
+| `stfmt_codedys.py` | сессия `_pump_session`: форматирование делает основной поток (API проекта недоступен из диалогового) |
+| `stfmt_codedys.py` | бэкап/restore: резервная копия исходных текстов, восстановление |
+| `stfmt_codedys.py` | трассировка «было/стало», `_format_doc`, `format_one`, `format_all` |
 
 **Грамматика** — в `grammar/`: два файла `.g4` (база — грамматика
 `IEC611313ANTLRParser`, GPL v3 — см. `grammar/LICENSE`) и полный список
@@ -179,9 +182,9 @@
 (CPython, тесты) и `gen_cs/` (сборка DLL); `STParserNet.dll`
 пересобирается скриптом `build_parser_dll.py`.
 
-**Планируется** — разбивка `format_active.py` → `stfmt_codedys.py`
-(API + бэкап) и `stfmt_ui.py` (диалоги); `format_active.py` останется
-тонкой точкой входа.
+**Выполнено в v1.20.0** — `format_active.py` (1665 строк) разбит на
+`stfmt_codedys.py` (конфигурация, API CODESYS, бэкапы, форматирование) и
+`stfmt_ui.py` (диалог); `format_active.py` — тонкая точка входа.
 
 ---
 
@@ -189,7 +192,8 @@
 
 ### Вариант 1 — просто скрипт (1 минута)
 
-1. Скопируйте `format_active.py`, папку `stfmt\`, `settings_dialog.py`,
+1. Скопируйте `format_active.py`, `stfmt_codedys.py`, `stfmt_ui.py`, папку
+   `stfmt\`, `settings_dialog.py`,
    `STParserNet.dll` и `Antlr4.Runtime.Standard.dll` в любую папку на своём
    ПК (все файлы — в одну папку).
 2. В CODESYS: **Tools → Scripting → Execute Script File…**

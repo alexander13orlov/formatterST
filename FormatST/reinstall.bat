@@ -18,7 +18,7 @@ if %errorlevel% neq 0 (
 setlocal EnableDelayedExpansion
 
 rem Known FormatST files in the target dirs (incl. legacy names)
-set "FILES=config.json format.ico format_active.py format_st.py stfmt.py settings_dialog.py dump_not_formatted.py STParserNet.dll Antlr4.Runtime.Standard.dll"
+set "FILES=config.json format.ico format_active.py format_st.py stfmt.py stfmt_codedys.py stfmt_ui.py settings_dialog.py dump_not_formatted.py STParserNet.dll Antlr4.Runtime.Standard.dll"
 rem engine package folder (v1.19.0+); also legacy single-file stfmt.py above
 set "DIRS=stfmt"
 

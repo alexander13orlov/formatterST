@@ -1222,6 +1222,44 @@ def _print_formatted_list():
 
 # Каталог проекта узнаётся при первой записи; метка времени — на весь запуск
 BACKUP_STAMP = datetime.datetime.now().strftime(u"%Y%m%d_%H%M%S")
+
+# Файл, куда при форматировании дописываются секции, которые движок НЕ
+# смог отформатировать (ошибка разбора/исключение): заголовок с описанием
+# ошибок и полный исходный текст. Лежит рядом с резервной копией
+# (_preformat_*.st), один на запуск форматтера.
+_NOTFMT_NAME = u"_notformatted_%s.txt" % BACKUP_STAMP
+
+
+def _notformatted_file_path():
+    return os.path.join(_config_dir(), _NOTFMT_NAME)
+
+
+def _notformatted_append(obj, label, old_text, errors):
+    """Дописывает неотформатированную секцию в _notformatted_<метка>.txt.
+
+    errors — список строк-описаний («почему не отформатировано»).
+    Ошибки записи глушим: диагностика не должна ломать форматирование.
+    """
+    try:
+        with io.open(_notformatted_file_path(), u"a", encoding=u"utf-8",
+                     newline=u"\n") as f:
+            try:
+                p = obj_path(obj)
+            except Exception:
+                p = u""
+            f.write(u"// " + u"=" * 74 + u"\r\n")
+            f.write(u"// Объект: %s   Секция: %s\r\n" % (obj.get_name(), label))
+            if p:
+                f.write(u"// Расположение: %s\r\n" % p)
+            for err in errors:
+                f.write(u"// Причина: %s\r\n" % err)
+            f.write(u"// " + u"=" * 74 + u"\r\n")
+            f.write(old_text)
+            if not old_text.endswith(u"\n"):
+                f.write(u"\r\n")
+    except Exception as e:
+        _echo(u"Не удалось записать файл неотформатированных секций: %s" % e)
+
 _backup_dir = None       # каталог, куда пишется резервный файл
 
 
@@ -1451,6 +1489,11 @@ def _format_doc(doc, label, obj_name, project=None, obj=None):
         # движок не смог разобрать код — секция остаётся без изменений
         for err in parse_errors:
             _echo(u"  %s, %s: НЕ отформатировано — %s" % (obj_name, label, err))
+        # текст секции + причины — в файл неотформатированных секций
+        try:
+            _notformatted_append(obj, label, old, parse_errors)
+        except Exception:
+            pass
         return False
     if new == old:
         return False
@@ -1517,6 +1560,26 @@ def format_all(project):
                 done += 1
         except Exception as e:
             _echo(u"Пропущен '%s': %s" % (name, e))
+            # исключение на объекте — тоже в файл неотформатированных
+            try:
+                for lbl, has in ((u"объявления",
+                                  getattr(obj, "has_textual_declaration",
+                                          False)),
+                                 (u"реализация",
+                                  getattr(obj, "has_textual_implementation",
+                                          False))):
+                    if not has:
+                        continue
+                    try:
+                        txt = getattr(obj, "textual_" +
+                                      (u"declaration" if lbl == u"объявления"
+                                       else u"implementation")).text
+                    except Exception:
+                        txt = u""
+                    _notformatted_append(obj, lbl, txt,
+                                         [u"исключение при обработке: %s" % e])
+            except Exception:
+                pass
     return len(objs), done
 
 
@@ -1582,4 +1645,12 @@ except Exception:
     traceback.print_exc()
 # Итоговый список изменённых объектов — в самом конце отчёта
 _print_formatted_list()
+# Если были неотформатированные секции (ошибки разбора/исключения) —
+# показать, куда они сложены с описанием причин.
+try:
+    if os.path.isfile(_notformatted_file_path()):
+        _echo(u"Неотформатированные секции (с причинами): %s"
+              % _notformatted_file_path())
+except Exception:
+    pass
 _echo(u"--- format_active: завершено ---")

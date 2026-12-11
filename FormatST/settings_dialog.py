@@ -39,7 +39,7 @@ try:
 except NameError:
     unicode = str  # CPython 3 (самопроверка вне CODESYS)
 
-VERSION = u"1.19.0"
+VERSION = u"?"  # единая версия — из stfmt.VERSION (строка ниже, после импорта)
 CONFIG_NAME = u"format_st.cfg"
 
 # каталог этого файла
@@ -911,7 +911,7 @@ def run_dialog(owner=None):
 
             lbl_out = Label()
             lbl_out.Text = u"Предпросмотр:"
-            lbl_out.SetBounds(RX, 408, 300, 18)
+            lbl_out.SetBounds(RX, 408, 150, 18)
             btn_fmt = Button()
             btn_fmt.Text = u"Обновить"
             btn_fmt.SetBounds(RX + RW - 120, 404, 120, 24)
@@ -928,6 +928,8 @@ def run_dialog(owner=None):
             ck_auto.Text = u"Автообновление"
             ck_auto.Checked = True
             ck_auto.SetBounds(RX + RW - 120 - 8 - 140, 408, 140, 20)
+            # чекбокс поверх метки «Предпросмотр:» (та добавляется раньше и
+            # без этого при сужении окна заезжает под непрозрачный фон метки)
             tb_out, gut_out = make_editor(True)
             tb_out.ReadOnly = True
             # ReadOnly по умолчанию подставляет серый фон
@@ -1222,6 +1224,7 @@ def run_dialog(owner=None):
                       tb_src, lbl_out, gut_out, tb_out, tb_errs, lbl_errs,
                       btn_copy, btn_load, btn_fmt, ck_auto, ok, cancel):
                 form.Controls.Add(c)
+            ck_auto.BringToFront()  # см. комментарий у SetBounds ck_auto
             # при изменении размера окна поля правого столбца растут по
             # ширине; росту по высоте уступает предпросмотр, а
             # «Нераспарсенный синтаксис» (4 строки) прижат к нижней

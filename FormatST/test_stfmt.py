@@ -1598,6 +1598,26 @@ check('30.1 keywords upper does not touch names',
 out30b, _ = stfmt.format_text(out30)[:2]
 check('30.1 idempotent', out30b == out30, repr(out30b))
 
+# 30.2 v1.20.4: запятые внутри структурных элементов массива — не перенос
+src30 = (u'PROGRAM Main\n'
+         u'VAR\n'
+         u'\taParams : ARRAY[1..7] OF COM.PARAMETER := [\n'
+         u'\t\t(udiParameterId := COM.CAA_Parameter_Constants.udiPort,\n'
+         u'\t\tudiValue := 4),\n'
+         u'\t\t(udiParameterId := COM.CAA_Parameter_Constants.udiBaudrate,\n'
+         u'\t\tudiValue := 115200),\n'
+         u'\t];\n'
+         u'END_VAR\n'
+         u'END_PROGRAM\n')
+out30, e30 = stfmt.format_text(src30)[:2]
+check('30.2 struct elements stay on one line: no errors', e30 == [], e30)
+l30 = out30.split(u'\n')
+check('30.2 element on one line',
+      any(u'(udiParameterId := COM.CAA_Parameter_Constants.udiPort, '
+          u'udiValue := 4)' in ln for ln in l30), repr(l30))
+out30b, _ = stfmt.format_text(out30)[:2]
+check('30.2 idempotent', out30b == out30, repr(out30b))
+
 print()
 if failures:
     print('FAILED: %d -> %s' % (len(failures), failures))

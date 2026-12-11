@@ -338,6 +338,9 @@ class Formatter(object):
         arr_commas = set()
         if s.stack_array_min and s.stack_array_min < 10 ** 6:
             bdepth = 0        # все скобки [...] — включая индексацию a[i]
+            pdepth = 0        #Наша правка (v1.20.4): глубина круглых скобок —
+                              # запятые внутри (a := x, b := y) элемента
+                              # структуры — не разделители элементов массива
             opens_stack = []  # (open_idx, commas, cnt) — открытые инициализаторы
             prev = u''
             for idx, (ttype, ttext, _ls, _le) in enumerate(real):
@@ -353,7 +356,13 @@ class Formatter(object):
                             if cnt + 1 >= s.stack_array_min:
                                 arr_commas.update(commas)
                                 arr_opens.add(o_idx)
-                elif ttext == u',' and bdepth >= 1 and opens_stack:
+                elif ttext == u'(':
+                    pdepth += 1
+                elif ttext == u')':
+                    if pdepth > 0:
+                        pdepth -= 1
+                elif ttext == u',' and bdepth >= 1 and pdepth == 0 \
+                        and opens_stack:
                     o_idx, commas, cnt = opens_stack[-1]
                     commas.append(idx)
                     opens_stack[-1] = (o_idx, commas, cnt + 1)

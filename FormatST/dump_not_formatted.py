@@ -33,6 +33,12 @@ if _HERE_DIR not in sys.path:
 import stfmt                     # noqa: E402
 import settings_dialog as _sd    # noqa: E402
 
+# каталог по умолчанию, если диалог каталога в этом CODESYS недоступен
+# (System.Windows.Forms отсутствует в части сборок)
+_DEFAULT_OUT_DIR = (u"C:\\Users\\a.sokolov\\Documents\\python"
+                    u"\\work_projects\\formatterST"
+                    u"\\Вложения\\metrologia_not_formatted")
+
 
 def _echo(msg):
     try:
@@ -147,25 +153,39 @@ def main():
               settings.blank_around_case_labels,
               settings.align_case_label_stmt))
 
-    # каталог вывода
-    import clr
-    clr.AddReference(u"System.Windows.Forms")  # иначе «No module named Forms»
-    from System.Windows.Forms import (FolderBrowserDialog,
-                                      MessageBox, MessageBoxButtons,
-                                      MessageBoxIcon)
-    dlg = FolderBrowserDialog()
-    dlg.Description = (u"Каталог для файлов неотформатированных "
-                       u"объектов")
+    # каталог вывода: диалог каталога, если в этом CODESYS доступен
+    # System.Windows.Forms; иначе — каталог по умолчанию без вопросов
+    out_dir = None
     try:
-        dlg.SelectedPath = (u"C:\\Users\\a.sokolov\\Documents\\python"
-                            u"\\work_projects\\formatterST"
-                            u"\\Вложения\\metrologia_not_formatted")
-    except Exception:
-        pass
-    if dlg.ShowDialog() != 1:  # DialogResult.OK
-        _echo(u"Каталог не выбран — ничего не сделано.")
-        return
-    out_dir = unicode(dlg.SelectedPath)
+        import clr
+        clr.AddReference(u"System.Windows.Forms")
+        from System.Windows.Forms import (FolderBrowserDialog,
+                                          MessageBox, MessageBoxButtons,
+                                          MessageBoxIcon)
+        dlg = FolderBrowserDialog()
+        dlg.Description = (u"Каталог для файлов неотформатированных "
+                           u"объектов")
+        try:
+            dlg.SelectedPath = _DEFAULT_OUT_DIR
+        except Exception:
+            pass
+        if dlg.ShowDialog() != 1:  # DialogResult.OK
+            _echo(u"Каталог не выбран — ничего не сделано.")
+            return
+        out_dir = unicode(dlg.SelectedPath)
+        _msgbox = MessageBox
+    except Exception as e:
+        # Forms нет (часть сборок CODESYS) — пишем в каталог по умолчанию
+        _echo(u"Диалог каталога недоступен (%s) — пишу в каталог "
+              u"по умолчанию." % e)
+        out_dir = _DEFAULT_OUT_DIR
+        _msgbox = None
+    if not os.path.isdir(out_dir):
+        try:
+            os.makedirs(out_dir)
+        except Exception as e:
+            _echo(u"Не удалось создать каталог %s: %s" % (out_dir, e))
+            return
 
     objs = _iter_textual_objects(project)
     _echo(u"Текстовых объектов: %d. Проверяю (без записи в проект)..."
@@ -248,13 +268,13 @@ def main():
     finally:
         sf.close()
     _echo(u"--- Готово: файлов %d -> %s ---" % (len(written), out_dir))
-    if written:
+    if written and _msgbox is not None:
         try:
-            MessageBox.Show(None,
-                            u"Дамп готов: %d файлов в\n%s"
-                            % (len(written), out_dir),
-                            u"Dump неформатированных",
-                            MessageBoxButtons.OK, MessageBoxIcon.Information)
+            _msgbox.Show(None,
+                         u"Дамп готов: %d файлов в\n%s"
+                         % (len(written), out_dir),
+                         u"Dump неформатированных",
+                         MessageBoxButtons.OK, MessageBoxIcon.Information)
         except Exception:
             pass
 

@@ -420,10 +420,9 @@ UNION
 	U N I O N
 ;
 
-TASK
-:
-	T A S K
-;
+//Наша правка (v1.20.3, P27): TASK убран из ключевых слов — CODESYS допускает
+//'task' как имя (проект StandOMO); в парсере task_configuration это слово
+//теперь принимается как IDENTIFIER.
 
 THEN
 :

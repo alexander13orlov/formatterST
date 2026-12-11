@@ -608,7 +608,9 @@ direction
 
 task_configuration
 :
-	TASK IDENTIFIER task_initialization
+	//Наша правка (v1.20.3, P27): TASK убран из лексера — слово 'task'
+	//принимается как обычный IDENTIFIER
+	name1=IDENTIFIER name2=IDENTIFIER task_initialization
 ;
 
 task_initialization

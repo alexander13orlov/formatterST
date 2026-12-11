@@ -1577,6 +1577,27 @@ check('29.5 __ENDTRY at __TRY level',
 out29b, _ = stfmt.format_text(out29)[:2]
 check('29.5 idempotent', out29b == out29, repr(out29b))
 
+# 30) v1.20.3 (P27/L5): TASK как обычное слово
+src30 = (u'PROGRAM Main\n'
+         u'VAR\n'
+         u'\ttask : INT;\n'
+         u'\tmyTask : BOOL;\n'
+         u'END_VAR\n'
+         u'task := task + 1;\n'
+         u'myTask := task > 0;\n'
+         u'Task(1, 2);\n'
+         u'fb.Task(3);\n'
+         u'END_PROGRAM\n')
+out30, e30 = stfmt.format_text(src30)[:2]
+check('30.1 task as name: no errors', e30 == [], e30)
+import re as _re30
+check('30.1 keywords upper does not touch names',
+      _re30.search(u'task\\s+: INT', out30) is not None
+      and u'Task(1, 2)' in out30 and u'fb.Task(3)' in out30,
+      repr(out30))
+out30b, _ = stfmt.format_text(out30)[:2]
+check('30.1 idempotent', out30b == out30, repr(out30b))
+
 print()
 if failures:
     print('FAILED: %d -> %s' % (len(failures), failures))

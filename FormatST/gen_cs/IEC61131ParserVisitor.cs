@@ -385,6 +385,12 @@ public interface IIEC61131ParserVisitor<Result> : IParseTreeVisitor<Result> {
 	/// <return>The visitor result.</return>
 	Result VisitVar_decl_inner([NotNull] IEC61131Parser.Var_decl_innerContext context);
 	/// <summary>
+	/// Visit a parse tree produced by <see cref="IEC61131Parser.fbarg"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	/// <return>The visitor result.</return>
+	Result VisitFbarg([NotNull] IEC61131Parser.FbargContext context);
+	/// <summary>
 	/// Visit a parse tree produced by <see cref="IEC61131Parser.variable_keyword"/>.
 	/// </summary>
 	/// <param name="context">The parse tree.</param>

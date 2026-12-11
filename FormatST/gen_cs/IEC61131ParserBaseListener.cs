@@ -742,6 +742,18 @@ public partial class IEC61131ParserBaseListener : IIEC61131ParserListener {
 	/// <param name="context">The parse tree.</param>
 	public virtual void ExitVar_decl_inner([NotNull] IEC61131Parser.Var_decl_innerContext context) { }
 	/// <summary>
+	/// Enter a parse tree produced by <see cref="IEC61131Parser.fbarg"/>.
+	/// <para>The default implementation does nothing.</para>
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	public virtual void EnterFbarg([NotNull] IEC61131Parser.FbargContext context) { }
+	/// <summary>
+	/// Exit a parse tree produced by <see cref="IEC61131Parser.fbarg"/>.
+	/// <para>The default implementation does nothing.</para>
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	public virtual void ExitFbarg([NotNull] IEC61131Parser.FbargContext context) { }
+	/// <summary>
 	/// Enter a parse tree produced by <see cref="IEC61131Parser.variable_keyword"/>.
 	/// <para>The default implementation does nothing.</para>
 	/// </summary>

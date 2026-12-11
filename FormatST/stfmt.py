@@ -620,6 +620,31 @@ class STFormatError(Exception):
     pass
 
 
+def _reserved_hint(msg):
+    """Наша правка: если в ошибке фигурирует лексема, совпадающая с ключевым
+    словом грамматики (например, Task как имя переменной), добавляем к
+    сообщению подсказку — иначе «no viable alternative at input ', Task'»
+    непонятен без знания грамматики."""
+    try:
+        names = set(n for n in getattr(LexerCls, 'symbolicNames', []) if n)
+    except Exception:
+        return msg
+    if not names:
+        return msg
+    _skip = set((u'IDENTIFIER', u'WS', u'IL_WS', u'EOF', u'ERROR_CHAR',
+                 u'COMMENT', u'LINE_COMMENT', u'EXTRA'))
+    m = re.search(u"input '([^']*)'", msg)
+    if not m:
+        return msg
+    for w in m.group(1).split():
+        w = w.strip(u',()')
+        if w and w.upper() in names and w.upper() not in _skip \
+                and not w.upper().startswith(u'END_'):
+            return (msg + u'  («%s» — зарезервированное слово ST/CODESYS, '
+                    u'именем переменной быть не может)' % w)
+    return msg
+
+
 def _fmt_parse_errors(errors):
     """Читаемое сообщение об ошибках парсинга: 'строка 12, столбец 3:
     текст'. Ошибки приходят как (line, col, message)."""
@@ -632,6 +657,7 @@ def _fmt_parse_errors(errors):
             continue
         # ANTLR вставляет '\ufeff' в текст входа — из сообщения убираем
         msg = (msg or u'').replace(u'\\ufeff', u'').replace(u'\ufeff', u'')
+        msg = _reserved_hint(msg)
         parts.append(u'строка %d, столбец %d: %s' % (ln, col, msg))
     head = u'Ошибок разбора: %d. ' % len(errors)
     return head + u' | '.join(parts)
@@ -2061,15 +2087,14 @@ class Formatter(object):
             if s.align_assignments and u':=' in ns0 \
                     and u':' not in ns0.replace(u':=', u''):
                 pred = 'assign'
-            elif s.align_eol_comments and u'//' in ln:
-                code, cmt = code_part(ln)
-                if cmt and code.strip():
-                    pred = 'eol'
             elif s.align_var_declarations \
                     and u':' in ns0.replace(u':=', u'') \
                     and cc0.rstrip().endswith(u';') \
                     and u'(' not in ns0.split(u':')[0]:
                 pred = 'decl'
+            # Наша правка: хвостовые комментарии выравниваются ОТДЕЛЬНЫМ
+            # вторым проходом ниже — иначе строка «объявление с := и
+            # комментарием» уходила в группу eol и её ':=' не выравнивался.
             if pred is None:
                 i += 1
                 continue
@@ -2184,6 +2209,37 @@ class Formatter(object):
                         lines[k] = (u' ' * indent_of(lines[k])
                                      + t[:colon + 1] + u' ' * sp
                                      + t[first:])
+
+        # Наша правка: «Выравнивание хвостовых комментариев» — отдельный
+        # второй проход. Строка может состоять и в группе присваиваний/
+        # объявлений (выравнивание ':=' и ':'), и в группе комментариев:
+        # сначала применяются группы колонок, потом комментарии
+        # докладываются до общей колонки. Серии того же вида, что раньше:
+        # соседние строки одного отступа, у каждой — код и //-комментарий.
+        if s.align_eol_comments:
+            i = 0
+            while i < len(lines):
+                ln = lines[i]
+                if not ln.strip() or in_case[i]:
+                    i += 1
+                    continue
+                code_i, cmt_i = code_part(ln)
+                if not cmt_i or not code_i.strip():
+                    i += 1
+                    continue
+                base_ind = indent_of(ln)
+                j = i
+                while j < len(lines):
+                    lj = lines[j]
+                    if not lj.strip() or indent_of(lj) != base_ind:
+                        break
+                    code_j, cmt_j = code_part(lj)
+                    if not cmt_j or not code_j.strip():
+                        break
+                    j += 1
+                if j - i >= 2:
+                    groups.append((u'eol', i, j))
+                i = j if j > i else i + 1
 
         for pred, a, b in groups:
             if pred in ('assign', u'case'):

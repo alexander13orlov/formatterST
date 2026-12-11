@@ -299,6 +299,11 @@ class IEC61131ParserVisitor(ParseTreeVisitor):
         return self.visitChildren(ctx)
 
 
+    # Visit a parse tree produced by IEC61131Parser#fbarg.
+    def visitFbarg(self, ctx:IEC61131Parser.FbargContext):
+        return self.visitChildren(ctx)
+
+
     # Visit a parse tree produced by IEC61131Parser#variable_keyword.
     def visitVariable_keyword(self, ctx:IEC61131Parser.Variable_keywordContext):
         return self.visitChildren(ctx)

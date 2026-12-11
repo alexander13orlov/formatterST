@@ -621,6 +621,16 @@ public interface IIEC61131ParserListener : IParseTreeListener {
 	/// <param name="context">The parse tree.</param>
 	void ExitVar_decl_inner([NotNull] IEC61131Parser.Var_decl_innerContext context);
 	/// <summary>
+	/// Enter a parse tree produced by <see cref="IEC61131Parser.fbarg"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	void EnterFbarg([NotNull] IEC61131Parser.FbargContext context);
+	/// <summary>
+	/// Exit a parse tree produced by <see cref="IEC61131Parser.fbarg"/>.
+	/// </summary>
+	/// <param name="context">The parse tree.</param>
+	void ExitFbarg([NotNull] IEC61131Parser.FbargContext context);
+	/// <summary>
 	/// Enter a parse tree produced by <see cref="IEC61131Parser.variable_keyword"/>.
 	/// </summary>
 	/// <param name="context">The parse tree.</param>

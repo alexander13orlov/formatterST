@@ -530,6 +530,15 @@ class IEC61131ParserListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by IEC61131Parser#fbarg.
+    def enterFbarg(self, ctx:IEC61131Parser.FbargContext):
+        pass
+
+    # Exit a parse tree produced by IEC61131Parser#fbarg.
+    def exitFbarg(self, ctx:IEC61131Parser.FbargContext):
+        pass
+
+
     # Enter a parse tree produced by IEC61131Parser#variable_keyword.
     def enterVariable_keyword(self, ctx:IEC61131Parser.Variable_keywordContext):
         pass

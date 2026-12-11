@@ -372,7 +372,19 @@ var_decl
 
 var_decl_inner
 :
-		(identifier_list COLON td=type_declaration SEMICOLON)*
+		(identifier_list COLON td=type_declaration SEMICOLON
+		//Наша правка (v1.18.1, P20): экземпляр ФБ с аргументами конструктора
+		//  element_parser : lexer(csvContent, ';');
+		| identifier_list COLON td=type_declaration
+		  LPAREN (fbarg (COMMA fbarg)*)? RPAREN SEMICOLON
+		)*
+		SEMICOLON* //Наша правка (v1.18.1, P21): пустые операторы ';' в VAR-блоке
+;
+
+//Наша правка (v1.18.1, P20): аргумент конструктора экземпляра ФБ
+fbarg
+:
+	(IDENTIFIER ASSIGN)? expression
 ;
 
 
